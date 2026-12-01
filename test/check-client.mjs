@@ -20,6 +20,7 @@ const RPC_METHODS = new Set([
   'toggleCheck',
   'createProject',
   'upsertTask',
+  'createAndDispatch',
   'dispatchTask',
   'sendMessage',
   'deliverDecision',

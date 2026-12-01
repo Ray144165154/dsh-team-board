@@ -33,9 +33,20 @@ window.__ModuleLoader__.load({
       'decision.submitting': '提交中…',
       'decision.answer': '拍板结果',
       'decision.empty': '暂时没有待拍板事项。agent 需要你决策时会发到这里。',
-      'task.empty': '还没有任务。让 agent 用 collab_task_upsert 登记一条。',
+      'task.empty': '还没有任务。在上方写一句话即可创建并派发。',
+      'quick.title': '交代一件事',
+      'quick.placeholder': '一句话描述要做的事，例如：检查登录失败的原因并修复',
+      'quick.submit': '创建并派发',
+      'quick.hint': '记住本项目上次派发的会话；进度和验收项由 agent 更新。',
+      'quick.error': '创建或派发失败（如已建卡会保留，重试沿用原任务）：',
       'task.emptyChecks': '暂无验收项',
       'task.toggle': '切换状态',
+      'task.edit': '编辑任务',
+      'task.note': '备注',
+      'task.checks': '验收清单',
+      'task.progress': '进度',
+      'task.addCheck': '添加验收项',
+      'task.removeCheck': '移除',
       'roles.commander': '指挥',
       'roles.executor': '执行',
       'roles.reviewer': '验收',
@@ -48,6 +59,7 @@ window.__ModuleLoader__.load({
       'error.status': '状态更新失败：',
       'error.project': '新建项目失败：',
       'error.task': '新建任务失败：',
+      'error.edit': '保存任务失败：',
       'error.check': '验收更新失败：',
       'project.switch': '项目',
       'project.create': '新建项目',
@@ -56,6 +68,8 @@ window.__ModuleLoader__.load({
       'task.createPlaceholder': '任务标题',
       'action.create': '创建',
       'action.cancel': '取消',
+      'action.save': '保存',
+      'action.saving': '保存中…',
       'action.submitting': '创建中…',
       'empty.board': '协作台还没有内容。',
       'task.go': 'GO',
@@ -90,6 +104,7 @@ window.__ModuleLoader__.load({
       'session.idle': '空闲',
       'session.teammate': '队友',
       'session.unavailable': '当前 DSH profile 没有提供会话服务，派发 / 传话不可用。',
+      'session.targetLost': '原会话已不在列表中，请重新选择目标会话。',
       'error.dispatch': '派发失败：',
       'error.sessions': '读取会话失败：',
       'error.compose': '传话失败：',
@@ -114,9 +129,20 @@ window.__ModuleLoader__.load({
       'decision.submitting': 'Submitting…',
       'decision.answer': 'Decision',
       'decision.empty': 'No open decisions. Agents post here when they need you.',
-      'task.empty': 'No tasks yet. Ask an agent to register one with collab_task_upsert.',
+      'task.empty': 'No tasks yet. Describe one above to create and dispatch it.',
+      'quick.title': 'Give an agent a task',
+      'quick.placeholder': 'Describe the task, e.g. investigate and fix login failures',
+      'quick.submit': 'Create and dispatch',
+      'quick.hint': 'Reuses this project’s last recipient. The agent updates progress and acceptance checks.',
+      'quick.error': 'Could not create or dispatch (any saved task is kept and reused on retry): ',
       'task.emptyChecks': 'No acceptance checks',
       'task.toggle': 'Change status',
+      'task.edit': 'Edit task',
+      'task.note': 'Note',
+      'task.checks': 'Acceptance checks',
+      'task.progress': 'Progress',
+      'task.addCheck': 'Add acceptance check',
+      'task.removeCheck': 'Remove',
       'roles.commander': 'Lead',
       'roles.executor': 'Executor',
       'roles.reviewer': 'Review',
@@ -129,6 +155,7 @@ window.__ModuleLoader__.load({
       'error.status': 'Could not change the status: ',
       'error.project': 'Could not create the project: ',
       'error.task': 'Could not create the task: ',
+      'error.edit': 'Could not save the task: ',
       'error.check': 'Could not update the check: ',
       'project.switch': 'Project',
       'project.create': 'New project',
@@ -137,6 +164,8 @@ window.__ModuleLoader__.load({
       'task.createPlaceholder': 'Task title',
       'action.create': 'Create',
       'action.cancel': 'Cancel',
+      'action.save': 'Save',
+      'action.saving': 'Saving…',
       'action.submitting': 'Creating…',
       'empty.board': 'The board is empty.',
       'task.go': 'GO',
@@ -171,6 +200,7 @@ window.__ModuleLoader__.load({
       'session.idle': 'idle',
       'session.teammate': 'teammate',
       'session.unavailable': 'This DSH profile provides no session service, so dispatch and messaging are unavailable.',
+      'session.targetLost': 'The original session is no longer available. Choose a session again.',
       'error.dispatch': 'Could not dispatch: ',
       'error.sessions': 'Could not read sessions: ',
       'error.compose': 'Could not send the message: ',
@@ -235,9 +265,9 @@ window.__ModuleLoader__.load({
 .tb-answer p { margin: 4px 0 0; font-size: 13px; line-height: 21px; }
 
 .tb-task { margin-bottom: 10px; padding: 14px 16px 16px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }
-.tb-taskHead { display: flex; align-items: center; gap: 8px; }
+.tb-taskHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tb-taskId { flex: none; color: var(--dsw-alias-label-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-.tb-taskTitle { margin: 0; flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
+.tb-taskTitle { margin: 0; flex: 1 1 120px; min-width: 0; font-size: 14px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
 .tb-status { flex: none; padding: 1px 8px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 999px; color: var(--dsw-alias-label-secondary); background: transparent; font: inherit; font-size: 11px; line-height: 18px; letter-spacing: .3px; cursor: pointer; }
 .tb-status[data-status="doing"] { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }
 .tb-status[data-status="done"] { border-color: var(--dsw-alias-state-success-primary); color: var(--dsw-alias-state-success-primary); }
@@ -263,7 +293,14 @@ window.__ModuleLoader__.load({
 .tb-panelRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tb-panelRow .tb-field { min-width: 0; max-width: 100%; }
 .tb-panelRow .tb-select, .tb-composeForm .tb-select { max-width: min(100%, 320px); }
+.tb-quick .tb-field { flex: 1 1 260px; }
+.tb-quick .tb-select { flex: 1 1 auto; min-width: 0; }
 .tb-panelRow .tb-input { flex: 1 1 240px; min-height: 32px; padding: 5px 10px; }
+.tb-edit { display: grid; gap: 10px; }
+.tb-editRoles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; }
+.tb-editField { display: grid; gap: 4px; }
+.tb-editChecks { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 8px; }
+.tb-editCheck { display: flex; gap: 8px; align-items: flex-start; }
 .tb-hint { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12.5px; line-height: 20px; }
 .tb-delivery { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
 .tb-delivery[data-status="sent"] { color: var(--dsw-alias-state-success-primary); }
@@ -316,7 +353,40 @@ window.__ModuleLoader__.load({
       return `${sessionLabel(session, t)}${shortId}${kind} · ${status}`
     }
 
-    function DispatchPanel({ task, sessions, target, note, busy, error, onChangeTarget, onChangeNote, onSubmit, onCancel, t }) {
+    function QuickTaskForm({ draft, sessions, busy, onTitle, onTarget, onSubmit, onReload, t }) {
+      const items = sessions.items
+      const ready = sessions.phase === 'ready' && !sessions.unavailable
+      return h('form', { className: 'tb-task tb-quick', onSubmit: (event) => { event.preventDefault(); onSubmit() } },
+        h('h2', { className: 'tb-sectionTitle' }, t('quick.title')),
+        h('p', { className: 'tb-hint' }, t('quick.hint')),
+        h('input', {
+          className: 'tb-input', type: 'text', required: true, maxLength: 200,
+          style: { width: '100%', marginBottom: 8 },
+          value: draft.title, disabled: busy,
+          placeholder: t('quick.placeholder'), 'aria-label': t('quick.placeholder'),
+          onChange: (event) => onTitle(event.target.value),
+        }),
+        h('div', { className: 'tb-panelRow' },
+          h('label', { className: 'tb-field' },
+            h('span', { className: 'tb-label' }, t('dispatch.target')),
+            h('select', {
+              className: 'tb-select', value: draft.target, disabled: busy || !ready || items.length === 0,
+              onChange: (event) => onTarget(event.target.value),
+            },
+            h('option', { value: '' }, t('dispatch.choose')),
+            items.map((session) => h('option', { key: session.id, value: session.id }, sessionOptionLabel(session, t))))),
+          h('button', { type: 'submit', className: 'tb-primary',
+            disabled: busy || !ready || draft.title.trim() === '' || !items.some((entry) => entry.id === draft.target),
+          }, busy ? t('dispatch.submitting') : t('quick.submit')),
+          h('button', { type: 'button', className: 'tb-secondary', disabled: busy || sessions.refreshing, onClick: onReload }, t('compose.reload'))),
+        draft.targetLost ? h('p', { className: 'tb-hint', role: 'status' }, t('session.targetLost')) : null,
+        sessions.phase === 'loading' ? h('p', { className: 'tb-hint' }, t('dispatch.loading')) : null,
+        ready && items.length === 0 ? h('p', { className: 'tb-hint' }, t('dispatch.empty')) : null,
+        sessions.unavailable ? h('p', { className: 'tb-hint' }, t('session.unavailable')) : null,
+        sessions.error ? h('p', { className: 'tb-error', role: 'alert' }, `${t('error.sessions')}${sessions.error}`) : null)
+    }
+
+    function DispatchPanel({ task, sessions, target, targetLost, note, busy, error, onChangeTarget, onChangeNote, onSubmit, onCancel, t }) {
       const items = Array.isArray(sessions?.items) ? sessions.items : []
       const ready = sessions?.unavailable !== true && items.length > 0
       return h('div', { className: 'tb-subpanel', 'data-dispatch': task.id },
@@ -325,13 +395,15 @@ window.__ModuleLoader__.load({
         sessions?.error !== null && sessions?.error !== undefined ? h('p', { className: 'tb-error', role: 'alert' }, `${t('error.sessions')}${sessions.error}`) : null,
         sessions?.phase === 'ready' && sessions?.unavailable === true ? h('p', { className: 'tb-hint' }, t('session.unavailable')) : null,
         sessions?.phase === 'ready' && sessions?.unavailable !== true && items.length === 0 ? h('p', { className: 'tb-hint' }, t('dispatch.empty')) : null,
-        ready
+        targetLost ? h('p', { className: 'tb-hint', role: 'status' }, t('session.targetLost')) : null,
+        ready || (note ?? '') !== ''
           ? h('div', { className: 'tb-panelRow' },
             h('label', { className: 'tb-field' },
               h('span', { className: 'tb-label' }, t('dispatch.target')),
               h('select', {
                 className: 'tb-select',
                 value: target ?? '',
+                disabled: busy || !ready,
                 onChange: (event) => onChangeTarget(event.target.value),
               },
               (target ?? '') === '' ? h('option', { value: '' }, t('dispatch.choose')) : null,
@@ -342,12 +414,13 @@ window.__ModuleLoader__.load({
               value: note ?? '',
               placeholder: t('dispatch.note'),
               'aria-label': t('dispatch.note'),
+              disabled: busy,
               onChange: (event) => onChangeNote(event.target.value),
             }),
             h('button', {
               type: 'button',
               className: 'tb-primary',
-              disabled: busy || (target ?? '') === '',
+              disabled: busy || !ready || (target ?? '') === '',
               onClick: onSubmit,
             }, busy ? t('dispatch.submitting') : t('dispatch.submit')),
             h('button', {
@@ -368,8 +441,9 @@ window.__ModuleLoader__.load({
           : h('p', { className: 'tb-error', role: 'alert' }, `${t('error.dispatch')}${error}`))
     }
 
-    function ComposePanel({ sessions, target, text, busy, status, onChangeTarget, onChangeText, onSend, onReload, t }) {
+    function ComposePanel({ sessions, target, targetLost, text, busy, status, onChangeTarget, onChangeText, onSend, onReload, t }) {
       const items = Array.isArray(sessions?.items) ? sessions.items : []
+      const ready = sessions?.unavailable !== true && items.length > 0
       return h('section', { className: 'tb-compose' },
         h('div', { className: 'tb-composeHead' },
           h('h2', { className: 'tb-sectionTitle' }, t('compose.title')),
@@ -384,13 +458,14 @@ window.__ModuleLoader__.load({
         sessions?.error !== null && sessions?.error !== undefined ? h('p', { className: 'tb-error', role: 'alert' }, `${t('error.sessions')}${sessions.error}`) : null,
         sessions?.phase === 'ready' && sessions?.unavailable === true ? h('p', { className: 'tb-hint' }, t('session.unavailable')) : null,
         sessions?.phase === 'ready' && sessions?.unavailable !== true && items.length === 0 ? h('p', { className: 'tb-hint' }, t('compose.empty')) : null,
-        sessions?.unavailable === true || items.length === 0
-          ? null
-          : h('div', { className: 'tb-composeForm' },
+        targetLost ? h('p', { className: 'tb-hint', role: 'status' }, t('session.targetLost')) : null,
+        ready || (text ?? '') !== ''
+          ? h('div', { className: 'tb-composeForm' },
             h('select', {
               className: 'tb-select',
               value: target ?? '',
               'aria-label': t('compose.target'),
+              disabled: busy || !ready,
               onChange: (event) => onChangeTarget(event.target.value),
             },
             (target ?? '') === '' ? h('option', { value: '' }, t('compose.choose')) : null,
@@ -407,9 +482,10 @@ window.__ModuleLoader__.load({
             h('button', {
               type: 'button',
               className: 'tb-primary',
-              disabled: busy || (target ?? '') === '' || (text ?? '').trim() === '',
+              disabled: busy || !ready || (target ?? '') === '' || (text ?? '').trim() === '',
               onClick: onSend,
-            }, busy ? t('compose.sending') : t('compose.send'))),
+            }, busy ? t('compose.sending') : t('compose.send')))
+          : null,
         status === null || status === undefined
           ? null
           : h('p', { className: 'tb-composeStatus', 'data-tone': status.tone, role: 'status' }, status.message))
@@ -477,13 +553,73 @@ window.__ModuleLoader__.load({
             }, submitting ? t('decision.submitting') : t('decision.submit'))))
     }
 
-    function TaskCard({ task, dispatch, sessions, onCycle, onToggleCheck, busyCheck, onOpenDispatch, onDispatchClose, onDispatchTarget, onDispatchNote, onDispatchSubmit, t }) {
+    function TaskEditForm({ task, edit, onChange, onSave, onCancel, t }) {
+      const { draft, busy, error } = edit
+      const changeCheck = (index, label) => onChange('checks', draft.checks.map((check, i) => i === index ? { ...check, label } : check))
+      const field = (key, label, maxLength, multiline = false) => h('label', { className: 'tb-editField', key },
+        h('span', { className: 'tb-label' }, t(label)),
+        h(multiline ? 'textarea' : 'input', {
+          className: 'tb-input',
+          value: draft[key],
+          maxLength,
+          rows: multiline ? 3 : undefined,
+          required: key === 'title',
+          disabled: busy,
+          onChange: (event) => onChange(key, event.target.value),
+        }))
+
+      return h('form', {
+        className: 'tb-subpanel tb-edit',
+        'aria-label': `${t('task.edit')} · ${task.id}`,
+        onSubmit: (event) => { event.preventDefault(); onSave() },
+      },
+      field('title', 'task.createPlaceholder', 200),
+      h('div', { className: 'tb-editRoles' },
+        field('commander', 'roles.commander', 64),
+        field('executor', 'roles.executor', 64),
+        field('reviewer', 'roles.reviewer', 64)),
+      field('note', 'task.note', 4000, true),
+      h('fieldset', { className: 'tb-editChecks', disabled: busy },
+        h('legend', { className: 'tb-label' }, t('task.checks')),
+        draft.checks.map((check, index) => h('div', { className: 'tb-editCheck', key: check.id ?? index },
+          h('textarea', {
+            className: 'tb-input',
+            rows: 1,
+            required: true,
+            maxLength: 500,
+            value: check.label,
+            'aria-label': `${t('task.checks')} ${index + 1}`,
+            onChange: (event) => changeCheck(index, event.target.value),
+          }),
+          h('button', {
+            type: 'button',
+            className: 'tb-secondary',
+            'aria-label': `${t('task.removeCheck')} ${index + 1}`,
+            onClick: () => onChange('checks', draft.checks.filter((_, i) => i !== index)),
+          }, t('task.removeCheck')))),
+        h('div', null, h('button', {
+          type: 'button',
+          className: 'tb-secondary',
+          onClick: () => onChange('checks', [...draft.checks, { id: null, label: '' }]),
+        }, t('task.addCheck')))),
+      error === null ? null : h('p', { className: 'tb-error', role: 'alert' }, `${t('error.edit')}${error}`),
+      h('div', { className: 'tb-panelRow' },
+        h('button', {
+          type: 'submit',
+          className: 'tb-primary',
+          disabled: busy || draft.title.trim() === '' || draft.checks.some((check) => check.label.trim() === ''),
+        }, busy ? t('action.saving') : t('action.save')),
+        h('button', { type: 'button', className: 'tb-secondary', disabled: busy, onClick: onCancel }, t('action.cancel'))))
+    }
+
+    function TaskCard({ task, edit, onOpenEdit, onEditChange, onEditSave, onEditCancel, dispatch, sessions, onCycle, onToggleCheck, busyCheck, onOpenDispatch, onDispatchClose, onDispatchTarget, onDispatchNote, onDispatchSubmit, t }) {
       const checks = Array.isArray(task.checks) ? task.checks : []
       const progress = task.progress ?? { passed: 0, total: 0 }
       const meta = [
         [t('roles.commander'), task.commander],
         [t('roles.executor'), task.executor],
-        [t('roles.reviewer'), `${progress.passed ?? 0}/${progress.total ?? 0}`],
+        [t('roles.reviewer'), task.reviewer],
+        [t('task.progress'), `${progress.passed ?? 0}/${progress.total ?? 0}`],
       ].filter(([, value]) => typeof value === 'string' && value !== '')
       const dispatches = Array.isArray(task.dispatches) ? task.dispatches : []
       const lastDispatch = dispatches.length === 0 ? null : dispatches[dispatches.length - 1]
@@ -502,6 +638,12 @@ window.__ModuleLoader__.load({
             'aria-label': `${t('task.toggle')} · ${STATUS_TEXT[task.status] ?? String(task.status ?? 'TODO')}`,
             onClick: () => onCycle(task),
           }, STATUS_TEXT[task.status] ?? String(task.status ?? 'TODO')),
+          edit ? null : h('button', {
+            type: 'button',
+            className: 'tb-secondary',
+            'aria-label': `${t('task.edit')} · ${task.id}`,
+            onClick: () => onOpenEdit(task),
+          }, t('task.edit')),
           h('button', {
             type: 'button',
             className: 'tb-go',
@@ -519,9 +661,9 @@ window.__ModuleLoader__.load({
         checks.length === 0
           ? h('p', { className: 'tb-meta' }, t('task.emptyChecks'))
           : h('ul', { className: 'tb-checks' }, checks.map((check, index) => {
-            const busyKey = `${task.id}:${index}`
+            const busyKey = `${task.id}:${check.id}`
             return h('li', {
-              key: `${index}-${check.label}`,
+              key: check.id ?? index,
               'data-ok': check.ok === true ? 'true' : 'false',
             },
             h('button', {
@@ -529,19 +671,28 @@ window.__ModuleLoader__.load({
               className: 'tb-check',
               'aria-pressed': check.ok === true ? 'true' : 'false',
               'aria-busy': busyCheck === busyKey ? 'true' : 'false',
-              disabled: busyCheck === busyKey,
-              onClick: () => onToggleCheck(task.id, index),
+              disabled: busyCheck === busyKey || typeof check.id !== 'string',
+              onClick: () => onToggleCheck(task.id, check.id, check.ok !== true),
             },
             h('span', { className: 'tb-checkMark', 'aria-hidden': true }, check.ok === true ? '●' : '○'),
             h('span', { className: 'tb-checkLabel' }, check.label)))
           })),
         typeof task.note === 'string' && task.note !== '' ? h('p', { className: 'tb-note' }, task.note) : null,
+        edit ? h(TaskEditForm, {
+          task,
+          edit,
+          onChange: (key, value) => onEditChange(task.id, key, value),
+          onSave: () => onEditSave(task),
+          onCancel: () => onEditCancel(task.id),
+          t,
+        }) : null,
         dispatch === null || dispatch === undefined
           ? null
           : h(DispatchPanel, {
             task,
             sessions,
             target: dispatch.target,
+            targetLost: dispatch.targetLost,
             note: dispatch.note,
             busy: dispatch.busy,
             error: dispatch.error,
@@ -569,10 +720,14 @@ window.__ModuleLoader__.load({
       const [taskFormOpen, setTaskFormOpen] = React.useState(false)
       const [taskTitle, setTaskTitle] = React.useState('')
       const [taskBusy, setTaskBusy] = React.useState(false)
+      const [taskEdits, setTaskEdits] = React.useState({})
       const [sessionsState, setSessionsState] = React.useState({ phase: 'idle', items: [], error: null, refreshing: false, unavailable: false })
       const [dispatch, setDispatch] = React.useState(null)
       const [compose, setCompose] = React.useState({ target: '', text: '', busy: false, status: null })
       const [retry, setRetry] = React.useState({ id: '', busy: false })
+      const [quickDrafts, setQuickDrafts] = React.useState({})
+      const [quickBusy, setQuickBusy] = React.useState(false)
+      const quickSending = React.useRef(false)
       const live = React.useRef(true)
       const busy = React.useRef(false)
       const sessionLoadSeq = React.useRef(0)
@@ -636,13 +791,28 @@ window.__ModuleLoader__.load({
         try {
           const value = await call('listSessions', {})
           if (!live.current || seq !== sessionLoadSeq.current) return
+          const unavailable = value?.unavailable === true
+          const items = !unavailable && Array.isArray(value?.sessions) ? value.sessions : []
           setSessionsState({
             phase: 'ready',
-            items: Array.isArray(value?.sessions) ? value.sessions : [],
+            items,
             error: null,
             refreshing: false,
-            unavailable: value?.unavailable === true,
+            unavailable,
           })
+          const ids = new Set(items.map((session) => session.id))
+          const reconcileTarget = (previous) => {
+            if (previous === null) return previous
+            if (previous.target !== '') {
+              return ids.has(previous.target) ? previous : { ...previous, target: '', targetLost: true }
+            }
+            const hasDraft = (previous.note ?? previous.text ?? previous.title ?? '').trim() !== ''
+            if (items.length === 1 && !previous.targetLost && !hasDraft) return { ...previous, target: items[0].id }
+            return previous
+          }
+          setCompose(reconcileTarget)
+          setDispatch(reconcileTarget)
+          setQuickDrafts((previous) => Object.fromEntries(Object.entries(previous).map(([id, draft]) => [id, reconcileTarget(draft)])))
         } catch (error) {
           if (!live.current || seq !== sessionLoadSeq.current) return
           setSessionsState((previous) => ({
@@ -675,19 +845,6 @@ window.__ModuleLoader__.load({
         const seed = list.find((entry) => entry.status === 'active') ?? list[0]
         if (seed !== undefined) setSelectedProjectId(seed.id)
       }, [selectedProjectId, snapshot.board])
-
-      React.useEffect(() => {
-        if (sessionsState.phase !== 'ready') return
-        const items = sessionsState.items
-        const ids = new Set(items.map((session) => session.id))
-        const fallback = items.length === 1 ? items[0].id : ''
-        const reconcile = (previous) => {
-          if (previous.target !== '' && ids.has(previous.target)) return previous
-          return previous.target === fallback ? previous : { ...previous, target: fallback }
-        }
-        setCompose(reconcile)
-        setDispatch((previous) => (previous === null ? previous : reconcile(previous)))
-      }, [sessionsState])
 
       const refresh = async () => {
         setRefreshing(true)
@@ -733,17 +890,18 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const toggleCheck = async (taskId, index) => {
-        const key = `${taskId}:${index}`
-        if (checkBusy !== '') return
+      const toggleCheck = async (taskId, checkId, ok) => {
+        if (checkBusy !== '' || typeof checkId !== 'string') return
+        const key = `${taskId}:${checkId}`
         setCheckBusy(key)
         setNotice(null)
         try {
-          const value = await call('toggleCheck', { taskId, index })
+          const value = await call('toggleCheck', { taskId, checkId, ok })
           if (!live.current) return
           acceptBoard(value?.board ?? null)
         } catch (error) {
           if (live.current) setNotice({ tone: 'error', message: `${t('error.check')}${error?.message ?? error}` })
+          await load()
         } finally {
           if (live.current) setCheckBusy('')
         }
@@ -789,14 +947,133 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const projectRecipient = (projectId) => {
+        let latest
+        for (const task of snapshot.board?.tasks ?? []) {
+          if (task.projectId !== projectId) continue
+          for (const delivery of task.dispatches ?? []) {
+            if (delivery.status === 'sent' && (!latest || delivery.at >= latest.at)) latest = delivery
+          }
+        }
+        return latest?.sessionId ?? ''
+      }
+
+      const initialTarget = (preferred) => {
+        if (preferred !== '') {
+          const lost = sessionsState.phase === 'ready' && !sessionsState.items.some((entry) => entry.id === preferred)
+          return { target: lost ? '' : preferred, targetLost: lost }
+        }
+        return { target: sessionsState.items.length === 1 ? sessionsState.items[0].id : '', targetLost: false }
+      }
+
+      const submitQuickTask = async (projectId, draft) => {
+        const title = draft.title.trim()
+        if (quickSending.current || title === '' || !sessionsState.items.some((entry) => entry.id === draft.target)) return
+        quickSending.current = true
+        setQuickBusy(true)
+        // Pin this draft's recipient, including across refreshes and failures.
+        setQuickDrafts((previous) => ({ ...previous, [projectId]: draft }))
+        setNotice(null)
+        try {
+          const payload = { projectId, title, sessionId: draft.target }
+          const attempt = deliveryId('createAndDispatch', payload)
+          const value = await call('createAndDispatch', { ...payload, requestId: attempt.requestId })
+          if (!value?.warning) finishDelivery(attempt)
+          if (!live.current) return
+          acceptBoard(value?.board ?? null)
+          if (value?.warning) setNotice({ tone: 'error', message: value.warning })
+          else setQuickDrafts((previous) => ({ ...previous, [projectId]: { ...previous[projectId], title: '' } }))
+        } catch (error) {
+          if (live.current) {
+            setNotice({ tone: 'error', message: `${t('quick.error')}${error?.message ?? error}` })
+            void load()
+          }
+        } finally {
+          quickSending.current = false
+          if (live.current) setQuickBusy(false)
+        }
+      }
+
+      const openTaskEdit = (task) => {
+        const original = {
+          title: task.title,
+          commander: task.commander ?? '',
+          executor: task.executor ?? '',
+          reviewer: task.reviewer ?? '',
+          note: task.note ?? '',
+          checks: (task.checks ?? []).map(({ id, label }) => ({ id, label })),
+        }
+        setTaskEdits((previous) => ({
+          ...previous,
+          [task.id]: { original, draft: original, busy: false, error: null },
+        }))
+      }
+
+      const closeTaskEdit = (taskId) => {
+        setTaskEdits((previous) => {
+          const next = { ...previous }
+          delete next[taskId]
+          return next
+        })
+      }
+
+      const changeTaskEdit = (taskId, key, value) => {
+        setTaskEdits((previous) => {
+          const edit = previous[taskId]
+          return { ...previous, [taskId]: { ...edit, draft: { ...edit.draft, [key]: value }, error: null } }
+        })
+      }
+
+      const saveTaskEdit = async (task) => {
+        const edit = taskEdits[task.id]
+        if (!edit || edit.busy || edit.draft.title.trim() === '') return
+        const expected = {}
+        const changes = {}
+        for (const [key, value] of Object.entries(edit.draft)) {
+          const original = edit.original[key]
+          if (value === original) continue
+          let trimmed
+          if (key === 'checks') {
+            const previousLabels = new Map(original.map(({ id, label }) => [id, label]))
+            trimmed = value.map((check) => {
+              const label = check.label.trim()
+              return { id: previousLabels.get(check.id) === label ? check.id : null, label }
+            })
+            if (trimmed.some((check) => check.label === '')) return
+            if (JSON.stringify(trimmed) === JSON.stringify(original)) continue
+          } else {
+            trimmed = value.trim()
+            if (trimmed === original) continue
+          }
+          expected[key] = original
+          changes[key] = trimmed
+        }
+        if (Object.keys(changes).length === 0) {
+          closeTaskEdit(task.id)
+          return
+        }
+        setTaskEdits((previous) => ({ ...previous, [task.id]: { ...edit, busy: true, error: null } }))
+        try {
+          const value = await call('upsertTask', { taskId: task.id, projectId: task.projectId, ...changes, expected })
+          if (!live.current) return
+          acceptBoard(value?.board ?? null)
+          closeTaskEdit(task.id)
+        } catch (error) {
+          if (live.current) {
+            setTaskEdits((previous) => ({
+              ...previous,
+              [task.id]: { ...edit, busy: false, error: error?.message ?? String(error) },
+            }))
+            void load()
+          }
+        }
+      }
+
       const openDispatch = (task) => {
-        const items = sessionsState.phase === 'ready' ? sessionsState.items : []
         const previous = Array.isArray(task.dispatches) && task.dispatches.length > 0
           ? task.dispatches[task.dispatches.length - 1].sessionId
           : ''
-        const reopen = items.some((session) => session.id === previous) ? previous : ''
-        const only = reopen !== '' ? reopen : (items.length === 1 ? items[0].id : '')
-        setDispatch({ taskId: task.id, target: only, note: '', busy: false, error: null })
+        setDispatch({ taskId: task.id, ...initialTarget(previous || projectRecipient(task.projectId)), note: '', busy: false, error: null })
         setNotice(null)
         void loadSessions()
       }
@@ -804,7 +1081,7 @@ window.__ModuleLoader__.load({
       const closeDispatch = () => setDispatch(null)
 
       const changeDispatchTarget = (value) => {
-        setDispatch((previous) => (previous === null ? previous : { ...previous, target: value }))
+        setDispatch((previous) => (previous === null ? previous : { ...previous, target: value, targetLost: false }))
       }
 
       const changeDispatchNote = (value) => {
@@ -815,7 +1092,7 @@ window.__ModuleLoader__.load({
         if (dispatch === null || dispatch.busy) return
         const taskId = dispatch.taskId
         const sessionId = dispatch.target.trim()
-        if (sessionId === '') return
+        if (!sessionsState.items.some((session) => session.id === sessionId)) return
         setDispatch((previous) => (previous === null ? previous : { ...previous, busy: true, error: null }))
         setNotice(null)
         try {
@@ -864,7 +1141,7 @@ window.__ModuleLoader__.load({
       const sendCompose = async () => {
         const sessionId = compose.target.trim()
         const body = compose.text.trim()
-        if (sessionId === '' || body === '' || compose.busy) return
+        if (body === '' || compose.busy || !sessionsState.items.some((session) => session.id === sessionId)) return
         setCompose((previous) => ({ ...previous, busy: true, status: null }))
         setNotice(null)
         try {
@@ -917,6 +1194,7 @@ window.__ModuleLoader__.load({
           return leftOpen - rightOpen || left.index - right.index
         })
       const projectTasks = tasks.filter((entry) => project === null || entry.projectId === project.id)
+      const quickDraft = quickDrafts[project?.id] ?? { title: '', ...initialTarget(projectRecipient(project?.id)) }
       const openDecisions = decisions.filter((entry) => entry.status === 'open')
       const activeProjects = projects.filter((entry) => entry.status === 'active')
       const summary = [
@@ -1014,6 +1292,13 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'tb-label' }, t('section.currentTask')),
                 h('span', { className: 'tb-mono' }, project.currentTask))
               : null),
+          project === null ? null : h(QuickTaskForm, {
+            draft: quickDraft, sessions: sessionsState, busy: quickBusy,
+            onTitle: (title) => setQuickDrafts((previous) => ({ ...previous, [project.id]: { ...quickDraft, title } })),
+            onTarget: (target) => setQuickDrafts((previous) => ({ ...previous, [project.id]: { ...quickDraft, target, targetLost: false } })),
+            onSubmit: () => { void submitQuickTask(project.id, quickDraft) },
+            onReload: () => { void loadSessions() }, t,
+          }),
           h('div', { className: 'tb-sectionHead' },
             h('h2', { className: 'tb-sectionTitle' }, t('section.decisions')),
             h('span', { className: 'tb-sectionCount' }, String(openDecisions.length))),
@@ -1077,10 +1362,15 @@ window.__ModuleLoader__.load({
             : projectTasks.map((task) => h(TaskCard, {
               key: task.id,
               task,
+              edit: taskEdits[task.id],
+              onOpenEdit: openTaskEdit,
+              onEditChange: changeTaskEdit,
+              onEditSave: (entry) => { void saveTaskEdit(entry) },
+              onEditCancel: closeTaskEdit,
               dispatch: dispatchForTask(task),
               sessions: sessionsState,
               onCycle: (entry) => { void cycleStatus(entry) },
-              onToggleCheck: (taskId, index) => { void toggleCheck(taskId, index) },
+              onToggleCheck: (taskId, checkId, ok) => { void toggleCheck(taskId, checkId, ok) },
               busyCheck: checkBusy,
               onOpenDispatch: openDispatch,
               onDispatchClose: closeDispatch,
@@ -1092,10 +1382,11 @@ window.__ModuleLoader__.load({
           h(ComposePanel, {
             sessions: sessionsState,
             target: compose.target,
+            targetLost: compose.targetLost,
             text: compose.text,
             busy: compose.busy,
             status: compose.status,
-            onChangeTarget: (value) => setCompose((previous) => ({ ...previous, target: value })),
+            onChangeTarget: (value) => setCompose((previous) => ({ ...previous, target: value, targetLost: false })),
             onChangeText: (value) => setCompose((previous) => ({ ...previous, text: value })),
             onSend: () => { void sendCompose() },
             onReload: () => { void loadSessions() },

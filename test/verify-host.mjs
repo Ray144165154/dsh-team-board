@@ -121,6 +121,7 @@ check('state -> 200', state.statusCode === 200, state.statusCode)
 check('state -> ok envelope', state.json?.result?.ok === true, state.json)
 check('state seeds four decisions', state.json?.result?.value?.board?.decisions?.length === 4, state.json?.result?.value?.board?.decisions?.length)
 check('state seeds T-078 doing', state.json?.result?.value?.board?.tasks?.find((task) => task.id === 'T-078')?.status === 'doing')
+check('state hides the internal delivery log', state.json?.result?.value?.board?.deliveryRequests === undefined, state.json?.result?.value?.board?.deliveryRequests)
 
 const answered = await rpc('answerDecision', { id: 'D-1', answer: '分析完成后自动数' })
 check('answerDecision -> ok', answered.json?.result?.ok === true, answered.json)
@@ -207,6 +208,9 @@ const dispatchedBody = dispatchedMessage?.message?.content?.[0]?.text ?? ''
 check('dispatch prompt names the task and carries the instruction', dispatchedBody.includes('T-079') && dispatchedBody.includes('先跑测试') && dispatchedBody.includes('collab_board_read'), dispatchedBody.slice(0, 120))
 check('delivered message survives a JSON round-trip', JSON.parse(JSON.stringify(dispatchedMessage.message)).content[0].text === dispatchedBody)
 check('dispatch is persisted', (await readFile(path.join(home, 'team-board', 'board.json'), 'utf8')).includes('"dispatches"'))
+const stateAfterDispatch = await rpc('state')
+check('state never exposes the delivery log', stateAfterDispatch.json?.result?.value?.board?.deliveryRequests === undefined
+  && JSON.parse(await readFile(path.join(home, 'team-board', 'board.json'), 'utf8')).deliveryRequests.length > 0)
 
 const dispatchUnknown = await rpc('dispatchTask', { taskId: 'T-999', sessionId: 'session-alpha' })
 check('dispatchTask rejects an unknown task', dispatchUnknown.json?.result?.ok === false && /unknown task/u.test(dispatchUnknown.json?.result?.error?.message ?? ''), dispatchUnknown.json)
@@ -323,6 +327,36 @@ check('upsertTask RPC returns the board too', rpcCreated.json?.result?.value?.bo
 const rpcUpdated = await rpc('upsertTask', { taskId: 'T-081', doneChecks: ['检查 1'] })
 check('upsertTask RPC keeps done check by label', rpcUpdated.json?.result?.value?.task?.checks?.find((entry) => entry.label === '检查 1')?.ok === true && rpcUpdated.json?.result?.value?.task?.checks?.find((entry) => entry.label === '检查 2')?.ok === false, rpcUpdated.json?.result?.value?.task?.checks)
 check('upsertTask RPC recomputes progress from doneChecks', rpcUpdated.json?.result?.value?.task?.progress?.passed === 1 && rpcUpdated.json?.result?.value?.task?.progress?.total === 2, rpcUpdated.json?.result?.value?.task?.progress)
+
+// Quick creation + dispatch must retain the same card on a failed send/retry.
+const quickPayload = { projectId: 'P-2', title: '一句话任务', sessionId: 'session-beta', requestId: 'quick-success' }
+const quickBefore = deliveries.length
+const quick = await rpc('createAndDispatch', quickPayload)
+const quickTask = quick.json?.result?.value?.task
+check('quick dispatch creates a doing task in the selected project', quick.json?.result?.ok === true
+  && quickTask?.projectId === 'P-2' && quickTask?.status === 'doing' && quickTask?.title === '一句话任务', quick.json)
+const quickBody = deliveries.at(-1)?.message?.content?.[0]?.text ?? ''
+check('quick dispatch asks the agent to maintain progress and record evidence', quickBody.includes('接单后')
+  && quickBody.includes('doneChecks') && quickBody.includes('status 为 done') && quickBody.includes('验证证据'), quickBody)
+const duplicateQuick = await rpc('createAndDispatch', quickPayload)
+check('quick dispatch reuses the saved task and sends once', duplicateQuick.json?.result?.value?.task?.id === quickTask?.id
+  && deliveries.length === quickBefore + 1)
+const quickCount = (await rpc('state')).json.result.value.board.tasks.length
+for (const invalid of [{ title: ' ' }, { title: 'x'.repeat(201) }, { projectId: 'missing' }, { requestId: '' }]) {
+  const rejected = await rpc('createAndDispatch', { ...quickPayload, ...invalid })
+  check('quick dispatch validates input before creating a task', rejected.json?.result?.ok === false
+    && (await rpc('state')).json.result.value.board.tasks.length === quickCount, rejected.json)
+}
+const retryPayload = { ...quickPayload, title: '掉线后重试', requestId: 'quick-offline' }
+const quickAgent = agents.get('session-beta')
+agents.delete('session-beta')
+const quickFailed = await rpc('createAndDispatch', retryPayload)
+check('quick dispatch reports a closed session and retains a todo task', quickFailed.json?.result?.ok === false
+  && (await rpc('state')).json.result.value.board.tasks.filter(task => task.title === retryPayload.title && task.status === 'todo').length === 1)
+agents.set('session-beta', quickAgent)
+const quickRetried = await rpc('createAndDispatch', retryPayload)
+check('quick dispatch retry uses the existing task', quickRetried.json?.result?.value?.task?.status === 'doing'
+  && quickRetried.json.result.value.board.tasks.filter(task => task.title === retryPayload.title).length === 1)
 
 // --- restart persistence ---------------------------------------------------
 const { apply: applyAgain } = await import('../index.js?restart=1')

@@ -16,6 +16,11 @@ const RPC_PATH = '/api/dsh-team-board'
 
 const TASK_STATUSES = ['todo', 'doing', 'done']
 
+// The delivery-dedupe log only needs to cover the retry window in which the
+// page still holds the same request id. Pending records are always kept.
+const DELIVERY_REQUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const DELIVERY_REQUEST_TERMINAL_LIMIT = 200
+
 function boardDirectory() {
   const home = typeof process.env.DSH_HOME === 'string' && process.env.DSH_HOME.trim() !== ''
     ? process.env.DSH_HOME
@@ -149,16 +154,80 @@ function serialize(work) {
   return run
 }
 
-function normalizeBoard(value) {
-  const board = value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {}
+function isBoardRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function validateBoardRecords(board, collection, fields) {
+  const records = board[collection]
+  if (!Array.isArray(records)) throw new Error(`${collection} must be an array`)
+  if (!records.every((entry) => isBoardRecord(entry) && typeof entry.id === 'string'
+    && entry.id.trim() !== '' && fields.every((field) => typeof entry[field] === 'string'))) {
+    throw new Error(`${collection} contains a malformed record`)
+  }
+  if (new Set(records.map((entry) => entry.id)).size !== records.length) {
+    throw new Error(`${collection} contains duplicate IDs`)
+  }
+}
+
+/**
+ * Bound the delivery-dedupe log. Pending records always survive so an
+ * interrupted send keeps blocking the same request; terminal records only need
+ * to cover the retry window the page keeps in sessionStorage, so old ones are
+ * dropped whenever the board is loaded or saved.
+ */
+function pruneDeliveryRequests(requests) {
+  if (!Array.isArray(requests) || requests.length === 0) return []
+  const cutoff = Date.now() - DELIVERY_REQUEST_TTL_MS
+  const keep = new Set()
+  const terminal = []
+  for (const request of requests) {
+    if (request?.status === 'pending') {
+      keep.add(request)
+      continue
+    }
+    const at = Date.parse(typeof request?.at === 'string' ? request.at : '')
+    // A record without a usable timestamp is kept rather than guessed away.
+    if (Number.isNaN(at) || at >= cutoff) terminal.push(request)
+  }
+  for (const request of terminal.slice(-DELIVERY_REQUEST_TERMINAL_LIMIT)) keep.add(request)
+  return requests.filter((request) => keep.has(request))
+}
+
+function normalizeBoard(board) {
+  if (!isBoardRecord(board)) throw new Error('the board must be an object')
+  if (board.version !== 1) throw new Error('unsupported board version, expected version 1')
+  validateBoardRecords(board, 'projects', ['name'])
+  validateBoardRecords(board, 'decisions', ['projectId', 'title'])
+  validateBoardRecords(board, 'tasks', ['projectId', 'title'])
+  if (board.revision !== undefined && (!Number.isSafeInteger(board.revision) || board.revision < 0)) {
+    throw new Error('revision must be a nonnegative integer')
+  }
+  if (board.deliveryRequests !== undefined) {
+    validateBoardRecords(board, 'deliveryRequests', ['fingerprint', 'status'])
+    if (!board.deliveryRequests.every((entry) => entry.status === 'pending'
+      || (['sent', 'failed'].includes(entry.status) && entry.delivery?.status === entry.status))) {
+      throw new Error('deliveryRequests contains an invalid receipt')
+    }
+  }
+  for (const task of board.tasks) {
+    if (task.checks !== undefined && (!Array.isArray(task.checks)
+      || !task.checks.every((entry) => isBoardRecord(entry) && typeof entry.label === 'string'
+        && (entry.ok === undefined || typeof entry.ok === 'boolean')))) {
+      throw new Error(`task ${task.id} contains an invalid checklist`)
+    }
+    for (const field of ['dispatches', 'messages']) {
+      if (task[field] !== undefined && (!Array.isArray(task[field]) || !task[field].every(isBoardRecord))) {
+        throw new Error(`task ${task.id} contains invalid ${field}`)
+      }
+    }
+  }
+  ensureCheckIds(board.tasks)
   return {
-    version: 1,
-    revision: Number.isSafeInteger(board.revision) && board.revision >= 0 ? board.revision : 0,
+    ...board,
+    revision: board.revision ?? 0,
     updatedAt: typeof board.updatedAt === 'string' ? board.updatedAt : nowIso(),
-    projects: Array.isArray(board.projects) ? board.projects : [],
-    decisions: Array.isArray(board.decisions) ? board.decisions : [],
-    tasks: Array.isArray(board.tasks) ? board.tasks : [],
-    deliveryRequests: Array.isArray(board.deliveryRequests) ? board.deliveryRequests : [],
+    deliveryRequests: pruneDeliveryRequests(board.deliveryRequests ?? []),
   }
 }
 
@@ -188,6 +257,8 @@ async function persist(board) {
   await fs.mkdir(boardDirectory(), { recursive: true })
   const file = boardFile()
   const temporary = `${file}.${process.pid}.tmp`
+  // Enforce the cap on every write, including boards saved by older versions.
+  board.deliveryRequests = pruneDeliveryRequests(board.deliveryRequests)
   board.revision = (cached?.revision ?? board.revision ?? 0) + 1
   try {
     await fs.writeFile(temporary, `${JSON.stringify(board, null, 2)}\n`, 'utf8')
@@ -205,21 +276,28 @@ async function loadBoard() {
     raw = await fs.readFile(file, 'utf8')
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error
-    const seeded = seedBoard()
+    const seeded = normalizeBoard(seedBoard())
     await persist(seeded)
     return seeded
   }
+  let board
   try {
-    cached = normalizeBoard(JSON.parse(raw))
-    return cached
-  } catch (error) {
+    board = JSON.parse(raw)
+  } catch {
     // Keep the unreadable file for inspection instead of silently losing it.
     const backup = `${file}.corrupt-${Date.now()}.json`
     // Do not replace the original unless its backup is safely written.
     await fs.copyFile(file, backup, constants.COPYFILE_EXCL)
-    const seeded = seedBoard()
+    const seeded = normalizeBoard(seedBoard())
     await persist(seeded)
     return seeded
+  }
+  try {
+    cached = normalizeBoard(board)
+    return cached
+  } catch (error) {
+    // Valid JSON may contain recoverable records or belong to a newer version.
+    throw new Error(`Cannot load board file at ${file} (${error.message}). The original file was preserved. Use a compatible plugin version or restore a valid backup, then retry.`, { cause: error })
   }
 }
 
@@ -272,6 +350,27 @@ function nextId(items, prefix, digits) {
     if (match !== null) highest = Math.max(highest, Number(match[1]))
   }
   return `${prefix}-${String(highest + 1).padStart(digits, '0')}`
+}
+
+function ensureCheckIds(tasks) {
+  for (const task of tasks) {
+    const checks = task.checks ?? []
+    const reserved = new Set(checks.map((check) => check.id))
+    const seen = new Set()
+    for (const [index, check] of checks.entries()) {
+      const id = check.id
+      if (typeof id !== 'string' || id === '' || id.length > 64 || id.trim() !== id || seen.has(id)) {
+        // Derive legacy IDs so a reload before the next save keeps the same checklist identities.
+        let attempt = 0
+        do {
+          check.id = createHash('sha256').update(JSON.stringify([task.id, index, check.label, attempt])).digest('hex')
+          attempt += 1
+        } while (reserved.has(check.id))
+        reserved.add(check.id)
+      }
+      seen.add(check.id)
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -464,14 +563,18 @@ function deliverToSession(sessionId, body, options = {}) {
   }
 }
 
-/** Persist intent before sending. An interrupted send is never automatically repeated. */
-async function deliverOnce(board, requestId, operation, payload, sessionId, body, mode, record) {
+/**
+ * Reserve one delivery request. The caller persists the board (which now
+ * carries the `pending` intent) before sending, so an interrupted send is
+ * never repeated automatically.
+ */
+function prepareDelivery(board, requestId, operation, payload) {
   const fingerprint = createHash('sha256').update(JSON.stringify([operation, payload])).digest('hex')
   const requests = board.deliveryRequests ??= []
   let request = requests.find((entry) => entry.id === requestId)
   if (request !== undefined) {
     if (request.fingerprint !== fingerprint) throw new Error('requestId was already used for a different delivery')
-    if (request.delivery?.status === 'sent') return { board, delivery: request.delivery }
+    if (request.delivery?.status === 'sent') return { request, alreadySent: true }
     if (request.status === 'pending') {
       throw new Error('delivery outcome is uncertain; check the target session before starting a new send')
     }
@@ -481,7 +584,11 @@ async function deliverOnce(board, requestId, operation, payload, sessionId, body
   }
   request.status = 'pending'
   request.at = nowIso()
-  await persist(board)
+  return { request, alreadySent: false }
+}
+
+/** Send after the pending intent is durable, then persist the receipt. */
+async function sendDelivery(board, request, sessionId, body, mode, record) {
   let delivery
   try {
     delivery = deliverToSession(sessionId, body, { mode })
@@ -503,6 +610,14 @@ async function deliverOnce(board, requestId, operation, payload, sessionId, body
     }
   }
   return { board, delivery }
+}
+
+/** Reserve, persist the pending intent, then send. */
+async function deliverOnce(board, requestId, operation, payload, sessionId, body, mode, record) {
+  const prepared = prepareDelivery(board, requestId, operation, payload)
+  if (prepared.alreadySent) return { board, delivery: prepared.request.delivery }
+  await persist(board)
+  return sendDelivery(board, prepared.request, sessionId, body, mode, record)
 }
 
 function deliveryFailure(sessionId, title, error) {
@@ -531,6 +646,7 @@ function dispatchPrompt(task, project, note) {
   lines.push('')
   lines.push(`请接单：先用 collab_board_read(${JSON.stringify({ projectId: project.id })}) 读取项目；用 collab_task_upsert 更新任务时携带 ${JSON.stringify({ taskId: task.id, projectId: project.id })}，完成验收时填写 doneChecks。`)
   lines.push(`需要人拍板时用 collab_decision_ask 发卡，必须携带 ${JSON.stringify({ taskId: task.id, projectId: project.id })} 及问题 title（人的答案会自动回到这个会话）。`)
+  lines.push('请自行维护看板，不要要求人手动登记进度：接单后补充必要的验收项；每完成一个阶段，用 collab_task_upsert 更新 note 和已验证的 doneChecks；遇到阻塞先写明原因，再发待拍板卡；全部完成并验证后设 status 为 done，note 写明结果和验证证据。不要把未验证的事项标为通过。')
   return lines.join('\n')
 }
 
@@ -578,13 +694,20 @@ async function answerDecision(input) {
     decision.answer = answer
     decision.answeredAt = nowIso()
     board.updatedAt = nowIso()
-    // The answer must be durable BEFORE the side effect: if delivery happened
-    // first and this write failed, the human would have answered into a board
-    // that still says open, and a retry would hit "already answered".
+    if (typeof decision.sourceSessionId !== 'string' || decision.sourceSessionId === '') {
+      await persist(board)
+      return { board }
+    }
+    // The answer and the send intent share one write: the answer is durable
+    // before the side effect, and a crash before the send leaves the same
+    // `pending` record a dispatch would leave, so it is never silently resent.
+    const prepared = prepareDelivery(board, `decision:${decision.id}`, 'decision',
+      { id: decision.id, answer: decision.answer })
     await persist(board)
-    if (typeof decision.sourceSessionId !== 'string' || decision.sourceSessionId === '') return { board }
+    if (prepared.alreadySent) return { board, delivery: prepared.request.delivery }
     try {
-      return await relayDecision(board, decision)
+      return await sendDelivery(board, prepared.request, decision.sourceSessionId,
+        decisionReply(decision), 'queue', (delivery) => { decision.delivery = delivery })
     } catch (error) {
       return { board: await readBoard(), warning: `Answer saved, but delivery could not start: ${error.message}` }
     }
@@ -609,9 +732,12 @@ async function deliverDecision(input) {
   })
 }
 
-function relayDecision(board, decision, force = false) {
-  return deliverOnce(board, force ? randomUUID() : `decision:${decision.id}`, 'decision',
-    { id: decision.id, answer: decision.answer }, decision.sourceSessionId, decisionReply(decision), 'queue',
+async function relayDecision(board, decision, force = false) {
+  const prepared = prepareDelivery(board, force ? randomUUID() : `decision:${decision.id}`, 'decision',
+    { id: decision.id, answer: decision.answer })
+  if (prepared.alreadySent) return { board, delivery: prepared.request.delivery }
+  await persist(board)
+  return sendDelivery(board, prepared.request, decision.sourceSessionId, decisionReply(decision), 'queue',
     (delivery) => { decision.delivery = delivery })
 }
 
@@ -633,17 +759,23 @@ async function setTaskStatus(input) {
 
 async function toggleCheck(input) {
   const taskId = text(input?.taskId, 'taskId', { required: true, max: 64 })
+  const checkId = input?.checkId === undefined ? undefined : text(input.checkId, 'checkId', { required: true, max: 64 })
   const index = input?.index
-  if (!Number.isInteger(index)) throw new Error('index is required and must be an integer')
+  if (checkId === undefined && !Number.isInteger(index)) throw new Error('index is required and must be an integer')
   const ok = input?.ok
   if (ok !== undefined && typeof ok !== 'boolean') throw new Error('ok must be a boolean')
+  if (checkId !== undefined && ok === undefined) throw new Error('ok is required when checkId is supplied')
   return serialize(async () => {
     const board = await readBoard()
     const task = board.tasks.find((entry) => entry.id === taskId)
     if (task === undefined) throw new Error(`unknown task ${taskId}`)
     const checks = Array.isArray(task.checks) ? task.checks : []
-    if (index < 0 || index >= checks.length) throw new Error(`index ${index} is out of range`)
-    checks[index].ok = ok === undefined ? checks[index].ok !== true : ok
+    const check = checkId === undefined ? checks[index] : checks.find((entry) => entry.id === checkId)
+    if (check === undefined) {
+      if (checkId === undefined) throw new Error(`index ${index} is out of range`)
+      throw new Error('the acceptance item no longer exists; refresh the board and try again')
+    }
+    check.ok = ok === undefined ? check.ok !== true : ok
     task.progress = { passed: checks.filter((entry) => entry.ok === true).length, total: checks.length }
     task.updatedAt = nowIso()
     board.updatedAt = nowIso()
@@ -673,8 +805,23 @@ async function createProject(input) {
   })
 }
 
+function newTask(board, project, title) {
+  const task = {
+    id: nextId(board.tasks, 'T', 3), projectId: project.id, title, status: 'todo',
+    commander: 'claude', executor: 'deepseek', reviewer: 'human',
+    progress: { passed: 0, total: 0 }, checks: [], note: '',
+    createdAt: nowIso(), updatedAt: nowIso(),
+  }
+  board.tasks.push(task)
+  return task
+}
+
 async function upsertTask(input) {
   const requestedId = text(input?.taskId, 'taskId', { max: 64 })
+  const expected = input?.expected
+  if (expected !== undefined && (requestedId === undefined || !isBoardRecord(expected))) {
+    throw new Error('expected must be an object and requires taskId')
+  }
   const title = text(input?.title, 'title', { max: 200 })
   if (title === '') throw new Error('title must not be empty')
   const note = text(input?.note, 'note', { max: 4000 })
@@ -693,7 +840,11 @@ async function upsertTask(input) {
     ? input.checks.map((entry) => {
       const label = text(typeof entry === 'string' ? entry : entry?.label, 'checks[].label', { required: true, max: 500 })
       const ok = typeof entry === 'object' && entry !== null && entry.ok === true
-      return { label, ok }
+      const suppliedId = entry?.id
+      const id = suppliedId === undefined || suppliedId === null
+        ? suppliedId
+        : text(suppliedId, 'checks[].id', { required: true, max: 64 })
+      return { id, label, ok }
     })
     : undefined
   const doneChecks = Array.isArray(input?.doneChecks)
@@ -708,24 +859,22 @@ async function upsertTask(input) {
       task = board.tasks.find((entry) => entry.id === requestedId)
       if (task === undefined) throw new Error(`unknown task ${requestedId}`)
       if (projectId !== undefined && task.projectId !== projectId) throw new Error('task does not belong to projectId')
+      for (const [field, original] of Object.entries(expected ?? {})) {
+        if (!['title', 'commander', 'executor', 'reviewer', 'note', 'checks'].includes(field)
+          || !Object.hasOwn(input, field)) {
+          throw new Error(`expected.${field} requires a corresponding editable field`)
+        }
+        const current = field === 'checks' ? task.checks ?? [] : task[field] ?? ''
+        const matches = field === 'checks'
+          ? Array.isArray(original) && current.length === original.length
+            && current.every((check, index) => check.id === original[index]?.id && check.label === original[index]?.label)
+          : current === original
+        if (!matches) throw new Error('This task field changed while you were editing. Reopen the editor to see the latest values.')
+      }
     } else {
       const project = projectOf(board, projectId)
       if (title === undefined) throw new Error('title is required when creating a task')
-      task = {
-        id: nextId(board.tasks, 'T', 3),
-        projectId: project.id,
-        title,
-        status: 'todo',
-        commander: 'claude',
-        executor: 'deepseek',
-        reviewer: 'human',
-        progress: { passed: 0, total: 0 },
-        checks: [],
-        note: '',
-        createdAt: nowIso(),
-        updatedAt: nowIso(),
-      }
-      board.tasks.push(task)
+      task = newTask(board, project, title)
     }
 
     if (title !== undefined) task.title = title
@@ -739,8 +888,31 @@ async function upsertTask(input) {
       task.progress = { passed: passed ?? current.passed ?? 0, total: total ?? current.total ?? 0 }
     }
     if (checks !== undefined) {
-      const previous = new Map((task.checks ?? []).map((entry) => [entry.label, entry.ok === true]))
-      task.checks = checks.map((entry) => ({ label: entry.label, ok: previous.get(entry.label) === true || entry.ok }))
+      const previousChecks = task.checks ?? []
+      const previousById = new Map(previousChecks.map((entry) => [entry.id, entry]))
+      const reserved = new Set()
+      for (const { id, label } of checks) {
+        if (typeof id !== 'string') continue
+        if (previousById.get(id)?.label !== label) {
+          throw new Error('the acceptance item changed; refresh the board and try again')
+        }
+        if (reserved.has(id)) throw new Error('checks contains a repeated acceptance item ID')
+        reserved.add(id)
+      }
+      const previousByLabel = new Map()
+      for (const entry of previousChecks) {
+        if (reserved.has(entry.id)) continue
+        const matches = previousByLabel.get(entry.label) ?? []
+        matches.push(entry)
+        previousByLabel.set(entry.label, matches)
+      }
+      task.checks = checks.map((entry) => {
+        // Explicit null starts a new item even when its label matches an old one.
+        let match
+        if (entry.id === undefined) match = previousByLabel.get(entry.label)?.shift()
+        if (typeof entry.id === 'string') match = previousById.get(entry.id)
+        return { id: match?.id ?? randomUUID(), label: entry.label, ok: match?.ok === true || entry.ok }
+      })
     }
     if (doneChecks !== undefined) {
       const marks = new Set(doneChecks)
@@ -761,6 +933,40 @@ async function upsertTask(input) {
   })
 }
 
+function recordDispatch(task, project, note, delivery) {
+  if (delivery.status !== 'sent') return
+  task.status = 'doing'
+  task.dispatches = [...(task.dispatches ?? []).slice(-9), { ...delivery, note }]
+  task.updatedAt = nowIso()
+  project.currentTask = task.id
+  project.updatedAt = nowIso()
+}
+
+async function createAndDispatch(input) {
+  const projectId = text(input?.projectId, 'projectId', { required: true, max: 64 })
+  const title = text(input?.title, 'title', { required: true, max: 200 })
+  const sessionId = text(input?.sessionId, 'sessionId', { required: true, max: 200 })
+  const requestId = text(input?.requestId, 'requestId', { required: true, max: 200 })
+  return serialize(async () => {
+    const board = await readBoard()
+    const project = projectOf(board, projectId)
+    const prepared = prepareDelivery(board, requestId, 'createAndDispatch', { projectId, title, sessionId })
+    // Task and send intent share one write; retries must reuse this task too.
+    const task = prepared.request.taskId
+      ? board.tasks.find((entry) => entry.id === prepared.request.taskId)
+      : newTask(board, project, title)
+    if (task === undefined) throw new Error('the dispatched task no longer exists; refresh the board')
+    prepared.request.taskId = task.id
+    if (prepared.alreadySent) return { board, task, delivery: prepared.request.delivery }
+    board.updatedAt = nowIso()
+    await persist(board)
+    const result = await sendDelivery(board, prepared.request, sessionId, dispatchPrompt(task, project, ''), 'queue',
+      (delivery) => recordDispatch(task, project, '', delivery))
+    if (result.delivery.status === 'failed') throw new Error(result.delivery.error)
+    return { ...result, task: result.board.tasks.find((entry) => entry.id === task.id) }
+  })
+}
+
 async function dispatchTask(input) {
   const taskId = text(input?.taskId, 'taskId', { required: true, max: 64 })
   const sessionId = text(input?.sessionId, 'sessionId', { required: true, max: 200 })
@@ -773,14 +979,7 @@ async function dispatchTask(input) {
     if (task === undefined) throw new Error(`unknown task ${taskId}`)
     const project = projectOf(board, task.projectId)
     const result = await deliverOnce(board, requestId, 'dispatchTask', { taskId, sessionId, note, mode },
-      sessionId, dispatchPrompt(task, project, note), mode, (delivery) => {
-        if (delivery.status !== 'sent') return
-        task.status = 'doing'
-        task.dispatches = [...(Array.isArray(task.dispatches) ? task.dispatches : []).slice(-9), { ...delivery, note }]
-        task.updatedAt = nowIso()
-        project.currentTask = task.id
-        project.updatedAt = nowIso()
-      })
+      sessionId, dispatchPrompt(task, project, note), mode, (delivery) => recordDispatch(task, project, note, delivery))
     if (result.delivery.status === 'failed') throw new Error(result.delivery.error)
     return { ...result, task: result.board.tasks.find((entry) => entry.id === taskId) }
   })
@@ -956,6 +1155,7 @@ const OPERATIONS = {
   toggleCheck,
   createProject,
   upsertTask,
+  createAndDispatch,
   dispatchTask,
   sendMessage,
   deliverDecision,
@@ -963,6 +1163,18 @@ const OPERATIONS = {
 
 function reply(rpcId, result) {
   return Response.json({ type: 'server-response', rpcId, result })
+}
+
+/**
+ * The page only needs board state; the delivery-dedupe log is a Host detail and
+ * would otherwise grow the payload of every poll.
+ */
+function pageResult(value) {
+  if (!isBoardRecord(value) || !isBoardRecord(value.board) || !Object.hasOwn(value.board, 'deliveryRequests')) {
+    return value
+  }
+  const { deliveryRequests: _internal, ...board } = value.board
+  return { ...value, board }
 }
 
 function registerRpc(ctx) {
@@ -1000,7 +1212,7 @@ function registerRpc(ctx) {
         return reply(rpcId, { ok: false, error: { code: 'team-board/unknown-method', message: `Unknown board operation ${call.method}`, details: {} } })
       }
       try {
-        return reply(rpcId, { ok: true, value: await operation(call.payload) })
+        return reply(rpcId, { ok: true, value: pageResult(await operation(call.payload)) })
       } catch (error) {
         return reply(rpcId, {
           ok: false,

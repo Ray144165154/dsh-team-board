@@ -15,14 +15,14 @@ const board = {
   tasks: [{ id: 'T-1', projectId: 'P-1', title: 'Task', status: 'todo', checks: [] }],
 }
 let serial = 0
-function page(call, rpcCall) {
+function page(call, rpcCall, initialBoard = board) {
   const hooks = []
   let cursor = 0
   const React = {
     createElement(type, props, ...children) { return { type, props: props ?? {}, children } },
     useState(initial) {
       const index = cursor++
-      if (!(index in hooks)) hooks[index] = index === 0 ? { phase: 'ready', board, error: null } : initial
+      if (!(index in hooks)) hooks[index] = index === 0 ? { phase: 'ready', board: initialBoard, error: null } : initial
       return [hooks[index], value => { hooks[index] = typeof value === 'function' ? value(hooks[index]) : value }]
     },
     useRef(initial) {
@@ -45,15 +45,17 @@ function page(call, rpcCall) {
   })
   function find(node, name) {
     if (!node || typeof node !== 'object') return undefined
-    if (node.type?.name === name || node.props?.className === name) return node.props
+    if (typeof name === 'function' ? name(node) : node.type?.name === name || node.props?.className === name) return node
     for (const child of (node.children ?? []).flat(Infinity)) {
       const result = find(child, name)
       if (result) return result
     }
   }
-  const render = name => {
+  const render = (name, ...inside) => {
     cursor = 0
-    return find(Component({ call: call ?? injectedCall, t: key => key }), name)
+    let node = find(Component({ call: call ?? injectedCall, t: key => key }), name)
+    for (const selector of inside) node = node && find(node.type(node.props), selector)
+    return node?.props
   }
   render.snapshot = () => hooks[0]
   return render
@@ -73,6 +75,8 @@ for (const method of ['sendMessage', 'dispatchTask']) {
   let render = page(call)
   async function send() {
     if (method === 'sendMessage') {
+      render('ComposePanel').onReload()
+      await flush()
       render('ComposePanel').onChangeTarget('live')
       render('ComposePanel').onChangeText('hello')
       render('ComposePanel').onSend()
@@ -154,4 +158,218 @@ boundary('tb-refresh').onClick()
 await flush()
 assert.equal(boundary.snapshot().error, 'Invalid team board response', 'malformed RPC envelope is rejected')
 console.log('  ok   real Client RPC boundary unwraps success and rejects Host / malformed errors')
-console.log('\n18 CLIENT RETRY / SNAPSHOT / RPC CHECKS PASSED')
+
+// Exercise the actual click handlers, including refresh with only one different session left.
+for (const method of ['sendMessage', 'dispatchTask']) {
+  let sessions = [{ id: 'original' }, { id: 'other' }]
+  const sent = []
+  const draft = 'For the original session'
+  const sender = page(async (name, payload) => {
+    if (name === 'listSessions') return { sessions }
+    assert.equal(name, method)
+    sent.push(payload)
+    return { board, delivery: { status: 'sent' } }
+  })
+  const messaging = method === 'sendMessage'
+  const refreshSessions = async () => {
+    sender('ComposePanel').onReload()
+    await flush()
+  }
+  const panel = () => messaging ? sender('ComposePanel') : sender('TaskCard', 'DispatchPanel')
+  await refreshSessions()
+  if (!messaging) {
+    sender('TaskCard').onOpenDispatch(board.tasks[0])
+    await flush()
+  }
+  panel().onChangeTarget('original')
+  if (messaging) panel().onChangeText(draft)
+  else panel().onChangeNote(draft)
+  await refreshSessions()
+  assert.equal(panel().target, 'original', 'refresh keeps an available recipient')
+  sessions = []
+  await refreshSessions()
+  assert.equal(panel().targetLost, true)
+  assert.equal(panel()[messaging ? 'text' : 'note'], draft, 'draft survives removal of every session')
+  const selector = node => node.type === 'select'
+  const select = messaging ? sender('ComposePanel', selector) : sender('TaskCard', 'DispatchPanel', selector)
+  assert.equal(select.disabled, true, 'draft remains visible while selection is unavailable')
+  sessions = [{ id: 'other' }]
+  await refreshSessions()
+  await refreshSessions()
+  assert.equal(panel().target, '', 'a sole replacement session is never selected for this draft')
+  const submit = () => messaging ? panel().onSend() : panel().onSubmit()
+  submit()
+  assert.equal(sent.length, 0)
+  panel().onChangeTarget('other')
+  assert.equal(panel().targetLost, false)
+  submit()
+  await flush()
+  assert.equal(sent[0].sessionId, 'other')
+  assert.equal(sent[0][messaging ? 'text' : 'note'], draft)
+  console.log(`  ok   ${method}: session removal preserves the draft and requires a new selection`)
+}
+
+const taskWithChecks = {
+  ...board.tasks[0], title: 'Old', commander: 'Lead', reviewer: 'Reviewer', note: 'Keep this',
+  checks: [{ id: 'a', label: 'Same', ok: false }, { id: 'b', label: 'Same', ok: true }],
+}
+const editBoard = { ...board, tasks: [taskWithChecks] }
+const edits = []
+let editFails = true
+const editor = page(async (method, payload) => {
+  if (method === 'state') return { board: editBoard }
+  edits.push({ method, payload: JSON.parse(JSON.stringify(payload)) })
+  if (method === 'upsertTask' && editFails) throw new Error('Concurrent edit')
+  return { board: { ...editBoard, tasks: [{ ...taskWithChecks, title: payload.title ?? taskWithChecks.title }] } }
+}, undefined, editBoard)
+const checkButtons = []
+editor('TaskCard', node => {
+  if (node.props?.className === 'tb-check') checkButtons.push(node.props)
+  return false
+})
+checkButtons[0].onClick()
+await flush()
+assert.deepEqual(edits.shift(), { method: 'toggleCheck', payload: { taskId: 'T-1', checkId: 'a', ok: true } })
+checkButtons[1].onClick()
+await flush()
+assert.deepEqual(edits.shift(), { method: 'toggleCheck', payload: { taskId: 'T-1', checkId: 'b', ok: false } })
+
+const openEditor = () => editor('TaskCard', node => node.props?.['aria-label'] === 'task.edit · T-1').onClick()
+const editForm = (selector) => editor('TaskCard', 'TaskEditForm', selector)
+const submitEdit = () => editForm(node => node.type === 'form').onSubmit({ preventDefault() {} })
+openEditor()
+assert.equal(editor('TaskCard').edit.draft.note, 'Keep this')
+submitEdit()
+assert.equal(edits.length, 0, 'saving unchanged fields does not write')
+openEditor()
+editForm(node => node.type === 'input' && node.props?.required).onChange({ target: { value: ' Updated ' } })
+editForm(node => node.props?.['aria-label'] === 'task.removeCheck 1').onClick()
+assert.equal(editor('TaskCard').edit.draft.checks[0].id, 'b', 'the correct duplicate item remains')
+submitEdit()
+await flush()
+assert.equal(editor('TaskCard').edit.error, 'Concurrent edit')
+assert.equal(editor('TaskCard').edit.draft.title, ' Updated ', 'a rejected save retains the draft')
+assert.deepEqual(edits[0], {
+  method: 'upsertTask',
+  payload: {
+    taskId: 'T-1', projectId: 'P-1', title: 'Updated', checks: [{ id: 'b', label: 'Same' }],
+    expected: { title: 'Old', checks: [{ id: 'a', label: 'Same' }, { id: 'b', label: 'Same' }] },
+  },
+})
+editFails = false
+submitEdit()
+await flush()
+assert.equal(editor('TaskCard').task.title, 'Updated')
+assert.equal(editor('TaskCard').edit, undefined)
+openEditor()
+editForm(node => node.type === 'button' && node.children.includes('action.cancel')).onClick()
+assert.equal(editor('TaskCard').edit, undefined)
+assert.equal(edits.length, 2, 'cancel leaves the task untouched')
+console.log('  ok   checklist clicks send a stable ID and explicit state')
+console.log('  ok   task editor keeps check identity, sends only changed fields, and handles rejection, save and cancel')
+// Run the real quick-entry handlers: retry, saved recipients, and project isolation.
+storage.clear()
+let quickBoard = {
+  ...board, revision: 1,
+  projects: [...board.projects, { id: 'P-2', name: 'Second', status: 'active' }],
+  tasks: [{ ...board.tasks[0], dispatches: [{ status: 'sent', sessionId: 'original', at: '2026-12-01T00:00:00.000Z' }] }],
+}
+let quickSessions = [{ id: 'original' }, { id: 'second' }]
+let quickOutcome = 'lost'
+const quickRequests = []
+const quickCall = async (method, payload) => {
+  if (method === 'listSessions') return { sessions: quickSessions }
+  if (method === 'state') return { board: quickBoard }
+  assert.equal(method, 'createAndDispatch')
+  quickRequests.push(JSON.parse(JSON.stringify(payload)))
+  if (quickOutcome === 'lost') throw new Error('response lost')
+  quickBoard = {
+    ...quickBoard, revision: quickBoard.revision + 1,
+    tasks: [...quickBoard.tasks, {
+      id: `T-quick-${quickRequests.length}`, projectId: payload.projectId, title: payload.title,
+      status: 'doing', checks: [],
+      dispatches: [{ status: 'sent', sessionId: payload.sessionId, at: new Date().toISOString() }],
+    }],
+  }
+  return { board: quickBoard, delivery: { status: 'sent' }, ...(quickOutcome === 'warning' ? { warning: 'Check session' } : {}) }
+}
+let quickPage = page(quickCall, undefined, quickBoard)
+const quickPanel = () => quickPage('QuickTaskForm')
+quickPanel().onReload()
+await flush()
+assert.equal(quickPanel().draft.target, 'original', 'restores the selected project’s last successful recipient')
+quickPanel().onTitle(' fix login ')
+quickPanel().onTarget('second')
+quickPanel().onSubmit()
+quickPanel().onSubmit()
+await flush()
+assert.equal(quickRequests.length, 1, 'double click creates only one request')
+assert.equal(quickPanel().draft.title, ' fix login ', 'failure retains the task description')
+assert.equal(quickPanel().draft.target, 'second')
+quickPanel().onSubmit()
+await flush()
+assert.equal(quickRequests[0].requestId, quickRequests[1].requestId, 'lost response retry reuses the create+dispatch request ID')
+assert.equal(quickRequests[0].title, 'fix login')
+assert.equal(quickRequests[0].projectId, 'P-1')
+quickPage = page(quickCall, undefined, quickBoard)
+quickPanel().onReload()
+await flush()
+quickPanel().onTitle(' fix login ')
+quickPanel().onTarget('second')
+quickOutcome = 'warning'
+quickPanel().onSubmit()
+await flush()
+assert.equal(quickPanel().draft.title, ' fix login ', 'uncertain delivery keeps the draft for review')
+assert.equal(quickRequests[0].requestId, quickRequests[2].requestId, 're-entering the same pending request after reload retains its ID')
+quickOutcome = 'success'
+quickPanel().onSubmit()
+await flush()
+assert.equal(quickPanel().draft.title, '', 'confirmed delivery clears only the submitted description')
+assert.equal(quickPanel().draft.target, 'second', 'next task reuses the same recipient')
+quickPage = page(quickCall, undefined, quickBoard)
+quickPanel().onReload()
+await flush()
+assert.equal(quickPanel().draft.target, 'second', 'recipient also survives a page reload through dispatch history')
+assert.equal(quickPage('TaskCard').dispatch, null)
+quickPage('TaskCard').onOpenDispatch({ ...board.tasks[0], dispatches: [] })
+await flush()
+assert.equal(quickPage('TaskCard').dispatch.target, 'second', 'GO for an undispatched card reuses the project recipient')
+
+quickPanel().onTitle('P1 draft')
+const switchProject = id => quickPage(node => node.type === 'select').onChange({ target: { value: id } })
+switchProject('P-2')
+assert.equal(quickPanel().draft.title, '', 'another project does not inherit a draft')
+assert.equal(quickPanel().draft.target, '', 'another project does not inherit a recipient')
+quickPanel().onTitle('P2 draft')
+quickPanel().onTarget('original')
+switchProject('P-1')
+assert.equal(quickPanel().draft.title, 'P1 draft')
+assert.equal(quickPanel().draft.target, 'second')
+quickSessions = []
+quickPanel().onReload()
+await flush()
+assert.equal(quickPanel().draft.target, '')
+assert.equal(quickPanel().draft.targetLost, true)
+assert.equal(quickPanel().draft.title, 'P1 draft')
+quickSessions = [{ id: 'replacement' }]
+quickPanel().onReload()
+await flush()
+quickPanel().onReload()
+await flush()
+assert.equal(quickPanel().draft.target, '', 'a sole replacement is not selected for a retained quick-task draft')
+const quickSent = quickRequests.length
+quickPanel().onSubmit()
+await flush()
+assert.equal(quickRequests.length, quickSent, 'lost recipient blocks quick dispatch until explicit selection')
+quickPanel().onTarget('replacement')
+quickPanel().onSubmit()
+await flush()
+assert.equal(quickRequests.at(-1).sessionId, 'replacement')
+assert.equal(quickRequests.at(-1).title, 'P1 draft')
+assert.notEqual(quickRequests.at(-1).requestId, quickRequests[0].requestId, 'next intentional task receives a new ID')
+switchProject('P-2')
+assert.equal(quickPanel().draft.title, 'P2 draft', 'other project draft survives completion')
+assert.equal(quickPanel().draft.targetLost, true, 'unavailable recipient is cleared in the other project too')
+console.log('  ok   quick entry: combined submission, double click, retry ID, warning and successful reset')
+console.log('  ok   project recipients: reload, GO defaults, isolated drafts and explicit reselection after session removal')
+console.log('\nCLIENT RETRY / SNAPSHOT / RPC / EDITING / QUICK ENTRY CHECKS PASSED')

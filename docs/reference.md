@@ -93,20 +93,29 @@ flowchart LR
 
 | 方法 | 载荷 | 返回 | 谁用 |
 | --- | --- | --- | --- |
-| `state` | `{}` | `{ board }` | 页面轮询 |
+| `state` | `{}` | `{ board }`（不含内部 `deliveryRequests`） | 页面轮询 |
 | `listSessions` | `{}` | `{ sessions: [{ id, title, cwd, status, kind, createdAt, events }] }` | 页面：派发 / 传话的会话下拉 |
 | `answerDecision` | `{ id, answer }` | `{ board, delivery? }` | 页面（**只有人**）；有提问会话时自动投递答案 |
 | `deliverDecision` | `{ id, force? }` | `{ board, delivery }` | 页面：未送达时重发；已送达的默认拒绝，`force: true` 才重复发送 |
 | `setTaskStatus` | `{ id, status }` | `{ board }` | 页面 |
-| `toggleCheck` | `{ taskId, index, ok? }` | `{ board }` | 页面；省略 `ok` 则翻转，并按勾选结果重算 `progress` |
+| `toggleCheck` | `{ taskId, checkId, ok }` | `{ board }` | 页面按验收项 ID 设置勾选状态，并重算 `progress` |
 | `createProject` | `{ name, goal? }` | `{ board, project }` | 页面 / 新建项目 |
-| `upsertTask` | 同 `collab_task_upsert` | `{ board, task }` | 页面 / 新建任务 |
+| `upsertTask` | 同 `collab_task_upsert`，另支持 `expected?` | `{ board, task }` | 页面新建和编辑任务 |
+| `createAndDispatch` | `{ projectId, title, sessionId, requestId }` | `{ board, task, delivery, warning? }` | 顶部一句话创建并派发；标题最多 200 字符，固定 queue 模式 |
 | `dispatchTask` | `{ taskId, sessionId, requestId, note?, mode? }` | `{ board, task, delivery }` | 页面 `GO`：把任务 prompt 投进会话，任务转 `doing` |
 | `sendMessage` | `{ sessionId, text, requestId, taskId?, mode? }` | `{ board, task?, delivery }` | 页面「传话」：把人的一句话投进会话 |
 
-`dispatchTask` / `sendMessage` 必须携带非空的 `requestId`（建议 UUID，最长 200 字符）。同一次操作重试必须沿用它；明确发起另一条消息时才换新 ID。相同 ID、相同参数的已成功请求返回原投递结果，不重复发送；相同 ID 改参数会报错。页面会自动管理 ID，并在响应丢失或出现投递警告时保留到当前 tab 的 `sessionStorage`，刷新页面后也能沿用。升级这项 RPC 契约后，请重启 DSH 并刷新页面，让 Host / Client 同时更新。
+旧版 `toggleCheck` 仍可传 `{ taskId, index, ok? }`。省略 `ok` 时按索引翻转，建议调用方改用 `checkId` 和明确的布尔值，避免清单重排时更新错项。
 
-发送前先持久化 `deliveryRequests` 意图记录，发送后再保存回执。如果回执保存失败，返回成功结果及 `warning`，页面提示先核对目标会话；磁盘上的 `pending` 记录阻止同一请求再次发送，重启后仍有效。`pending` 表示投递结果不确定，可能是发送前进程退出，也可能是已发送但回执未保存；不会自动重发。核对会话后，可用新 ID 明确发起一次新发送；拍板可在核对后显式用 `force: true` 重发。此机制不保证宿主收件箱与看板之间的事务性「恰好一次」投递。
+页面编辑任务时只提交改动字段，并用 `expected` 携带这些字段打开编辑器时的值。Host 确认字段值依然匹配才保存。清单的 `expected.checks` 比较验收项的 `id`、`label` 和顺序，忽略勾选状态。更新清单时，可用 `{ id, label }` 保留指定条目，用 `{ id: null, label }` 新建条目。Agent 工具的字符串数组仍按标签保留既有验收进度。
+
+`createAndDispatch` / `dispatchTask` / `sendMessage` 必须携带非空的 `requestId`（建议 UUID，最长 200 字符）。同一次操作重试必须沿用它；明确发起另一条消息时才换新 ID。相同 ID、相同参数的已成功请求返回原投递结果，不重复发送；相同 ID 改参数会报错。页面会自动管理 ID，并在响应丢失或出现投递警告时保留到当前 tab 的 `sessionStorage`，刷新页面后也能沿用。升级这项 RPC 契约后，请重启 DSH 并刷新页面，让 Host / Client 同时更新。
+
+`createAndDispatch` 将新任务、`deliveryRequests[].taskId` 和 pending 投递意图一起保存；失败或成功重试都复用同一张任务卡，pending 状态仍拒绝自动重发。它与其他投递操作使用相同的日志保留期限和数量上限，超出保留窗口后不再提供同请求去重。页面从各项目已保存的成功派发记录中选取最近的收件会话作为默认值，刷新后仍可恢复；目标失效时清空选择并保留草稿，要求人重新选择。普通 GO 优先使用该任务之前的收件会话，没有派发历史时沿用项目默认值。
+
+页面 RPC 返回的 `board` 都经过投影，不包含 Host 内部的 `deliveryRequests`；该日志只在磁盘上维护。
+
+发送前先持久化 `deliveryRequests` 意图记录，发送后再保存回执。拍板的答案和 pending 意图在同一次写入中落盘，所以拍板回投是「答案 + 意图一次、回执一次」；派发和传话则先单独保存意图。如果回执保存失败，返回成功结果及 `warning`，页面提示先核对目标会话；磁盘上的 `pending` 记录阻止同一请求再次发送，重启后仍有效。`pending` 表示投递结果不确定，可能是发送前进程退出，也可能是已发送但回执未保存；不会自动重发。核对会话后，可用新 ID 明确发起一次新发送；拍板可在核对后显式用 `force: true` 重发。此机制不保证宿主收件箱与看板之间的事务性「恰好一次」投递。
 
 `mode` 默认 `queue`（agent 下一轮处理）；传 `steer` 时，若 agent 正在运行，会在最近的步骤边界插入。`delivery` 形如 `{ status: "sent" | "failed", sessionId, sessionTitle, mode, at, error? }`。
 
@@ -121,28 +130,30 @@ flowchart LR
   "updatedAt": "2026-11-04T08:08:10.518Z",
   "projects": [{ "id": "P-1", "name": "AHP 协作台", "goal": "…", "currentTask": "T-078" }],
   "decisions": [{
-    "id": "D-1", "title": "什么时候数", "status": "answered", "answer": "分析完成后自动数",
+    "id": "D-1", "projectId": "P-1", "title": "什么时候数", "status": "answered", "answer": "分析完成后自动数",
     "sourceSessionId": "session-…", "sourceSessionTitle": "执行会话",
     "delivery": { "status": "sent", "sessionId": "session-…", "sessionTitle": "执行会话", "mode": "queue", "at": "2026-11-04T08:20:00.000Z" }
   }],
   "tasks": [{
-    "id": "T-078", "title": "后端：…", "status": "doing",
+    "id": "T-078", "projectId": "P-1", "title": "后端：…", "status": "doing",
     "commander": "claude", "executor": "deepseek", "reviewer": "human",
     "progress": { "passed": 0, "total": 3 },
-    "checks": [{ "label": "新测试全过", "ok": false }],
+    "checks": [{ "id": "43ac89c9-843a-43ba-bc11-594fb55d1ed2", "label": "新测试全过", "ok": false }],
     "dispatches": [{ "status": "sent", "sessionId": "session-…", "sessionTitle": "执行会话", "mode": "queue", "at": "…", "note": "先跑测试" }],
     "messages": [{ "text": "先别动前端", "at": "…", "sessionId": "session-…", "sessionTitle": "执行会话" }]
   }]
 }
 ```
 
-`dispatches` 只保留最近 10 条，`messages` 也只保留最近 10 条，避免单卡无限增长。旧版 `board.json` 没有这些字段也能直接读，页面按「无派发 / 无投递」渲染。
+`dispatches` 只保留最近 10 条，`messages` 也只保留最近 10 条，避免单卡无限增长。`deliveryRequests` 另有保留策略（见下文）。旧版 `board.json` 没有这些字段也能直接读，页面按「无派发 / 无投递」渲染。
 
-写入走 `临时文件 + rename`，并且所有变更串行化。修改使用独立副本，保存成功后才更新缓存；失败时缓存与已保存数据保持一致。Windows 上如果目标文件被杀毒 / 索引器短暂占用，会先重试，仍失败就报错并保留原文件，不再退化为复制覆盖。文件损坏时会先复制备份成 `board.json.corrupt-<时间戳>.json` 再重建；备份失败会停止恢复，保留原文件并报错。
+写入走 `临时文件 + rename`，并且所有变更串行化。修改使用独立副本，保存成功后才更新缓存；失败时缓存与已保存数据保持一致。Windows 上如果目标文件被杀毒 / 索引器短暂占用，会先重试，仍失败就报错并保留原文件。JSON 无法解析时会复制备份成 `board.json.corrupt-<时间戳>.json` 再重建，备份失败则保留原文件。JSON 可以解析但结构异常，或数据版本不受支持时，会保留原文件并拒绝保存，页面显示出错路径和恢复提示。
+
+旧文件的验收项没有 `id` 时，读取会补齐稳定 ID，下次保存时写入磁盘。
 
 `revision` 每次成功保存后递增，并随文件持久化；旧文件没有该字段时从 0 开始。页面对轮询和各项操作的返回值统一比较版本，忽略迟到的旧快照，避免新状态被旧响应覆盖。它用于一个 Host 内的响应排序，不提供多进程同时写同一文件的协调；手动恢复更旧的数据后需刷新页面。
 
-`deliveryRequests` 是投递防重复日志，旧文件没有该字段也可正常读取。它独立于每张卡最近 10 条的显示记录，保留请求 ID、参数摘要及投递状态，不会随卡片历史截断；目前不自动清理，以保持旧请求重试时的防重复能力。
+`deliveryRequests` 是投递防重复日志，旧文件没有该字段也可正常读取。它独立于每张卡最近 10 条的显示记录，保留请求 ID、参数摘要及投递状态。加载和保存时会裁剪：`pending` 永久保留；终态（`sent` / `failed`）记录只保留最近 7 天内的最近 200 条，超出窗口的旧请求再重试会被当作新请求。该日志只在磁盘上，页面 RPC 的 `board` 响应不包含它。
 
 ## 目录结构
 

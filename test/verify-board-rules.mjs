@@ -91,6 +91,76 @@ try {
   const override = (await h.rpc('upsertTask', { taskId: checklist.id, progressPassed: 100, progressTotal: 1 })).value.task
   check('existing checklist overrides manual progress', override.progress.passed === 1 && override.progress.total === 2)
 
+  const concurrent = (await h.rpc('upsertTask', { title: 'Concurrent checklist', checks: ['A', 'B', 'A'] })).value.task
+  const [firstA, itemB, secondA] = concurrent.checks.map((entry) => entry.id)
+  check('duplicate labels receive distinct acceptance IDs', [firstA, itemB, secondA].every(Boolean)
+    && new Set([firstA, itemB, secondA]).size === 3)
+  const reordered = await h.tools.get('collab_task_upsert').execute({
+    taskId: concurrent.id, checks: ['B', 'A', 'A'], doneChecks: ['B'],
+  })
+  check('agent reordering retains acceptance IDs by label occurrence', reordered.task.checks
+    .every((entry, index) => entry.id === [itemB, firstA, secondA][index]))
+  const humanEdit = { taskId: concurrent.id, checkId: firstA, ok: true }
+  const humanResults = await Promise.all([h.rpc('toggleCheck', humanEdit), h.rpc('toggleCheck', humanEdit)])
+  for (const result of humanResults) {
+    const changed = result.value.board.tasks.find((entry) => entry.id === concurrent.id)
+    assert.deepEqual(changed.checks.map((entry) => entry.ok), [true, true, false])
+    assert.deepEqual(changed.progress, { passed: 2, total: 3 })
+  }
+  check('repeated clicks after reordering update the intended item once', true)
+  check('ID-based updates require a desired state', !(await h.rpc('toggleCheck', {
+    taskId: concurrent.id, checkId: firstA,
+  })).ok)
+  const mixed = (await h.rpc('upsertTask', {
+    taskId: concurrent.id, checks: ['A', { id: firstA, label: 'A' }, { id: itemB, label: 'B' }],
+  })).value.task
+  check('explicit IDs are reserved before matching implicit labels',
+    mixed.checks[0].id === secondA && mixed.checks[1].id === firstA)
+  const edited = (await h.rpc('upsertTask', {
+    taskId: concurrent.id, checks: [{ id: null, label: 'A' }, { id: secondA, label: 'A' }, { id: itemB, label: 'B' }],
+  })).value.task
+  check('editor removes the specific duplicate and preserves the retained duplicate state',
+    edited.checks[0].id !== firstA && edited.checks[0].ok === false
+    && edited.checks[1].id === secondA && edited.checks[1].ok === false)
+  const invalidIdEdit = await h.rpc('upsertTask', {
+    taskId: concurrent.id, checks: [{ id: itemB, label: 'B' }, { id: itemB, label: 'B' }],
+  })
+  check('editor rejects repeated explicit IDs', !invalidIdEdit.ok && /repeated/.test(invalidIdEdit.error.message))
+  const removedByEditor = await h.rpc('toggleCheck', humanEdit)
+  check('editor replacement invalidates removed IDs', !removedByEditor.ok && /no longer exists/.test(removedByEditor.error.message))
+  const shortened = await h.rpc('upsertTask', { taskId: concurrent.id, checks: ['B'] })
+  const stale = await h.rpc('toggleCheck', { ...humanEdit, checkId: secondA })
+  check('removed IDs fail without changing the updated checklist', !stale.ok
+    && /no longer exists/.test(stale.error.message))
+  assert.deepEqual((await h.rpc('state')).value.board, shortened.value.board)
+
+  const working = await h.tools.get('collab_task_upsert').execute({
+    title: 'Editable', checks: ['Keep', 'Remove'], note: 'Before edit',
+  })
+  const [keep, remove] = working.task.checks
+  const originalChecks = [keep, remove].map(({ id, label }) => ({ id, label }))
+  await h.tools.get('collab_task_upsert').execute({ taskId: working.task.id, doneChecks: ['Keep'], note: 'Agent note' })
+  const pageEdit = await h.rpc('upsertTask', {
+    taskId: working.task.id, title: 'Edited', reviewer: 'Tester',
+    checks: [{ id: keep.id, label: 'Keep' }, { id: null, label: 'New' }],
+    expected: { title: 'Editable', reviewer: 'human', checks: originalChecks },
+  })
+  check('editing task details keeps an agent’s unrelated note and accepted checks', pageEdit.ok
+    && pageEdit.value.task.title === 'Edited' && pageEdit.value.task.reviewer === 'Tester'
+    && pageEdit.value.task.note === 'Agent note' && pageEdit.value.task.checks[0].ok === true
+    && pageEdit.value.task.checks[1].label === 'New' && pageEdit.value.task.progress.passed === 1)
+  const staleEdit = await h.rpc('upsertTask', {
+    taskId: working.task.id, note: 'Stale note', expected: { note: 'Before edit' },
+  })
+  check('a conflicting edit of the same field leaves the newer value intact',
+    !staleEdit.ok && /changed while/.test(staleEdit.error.message))
+  const staleChecks = await h.rpc('upsertTask', {
+    taskId: working.task.id, checks: [], expected: { checks: originalChecks },
+  })
+  check('editing stale checklist structure cannot remove the replacement items',
+    !staleChecks.ok && /changed while/.test(staleChecks.error.message))
+  assert.deepEqual((await h.rpc('state')).value.board, pageEdit.value.board)
+
   const saved = (await h.rpc('state')).value.board
   const disk = JSON.parse(await fs.readFile(file, 'utf8'))
   check('response revision matches persisted revision', saved.revision === disk.revision && saved.revision > initial.revision)
@@ -106,10 +176,20 @@ try {
   const old = JSON.parse(await fs.readFile(file, 'utf8'))
   delete old.revision
   delete old.tasks.find(entry => entry.id === counted.id).progress
+  const legacyTask = old.tasks.find((entry) => entry.id === concurrent.id)
+  delete legacyTask.checks[0].id
   await fs.writeFile(file, JSON.stringify(old))
   h = await host()
-  check('old board without revision loads as revision zero', (await h.rpc('state')).value.board.revision === 0)
+  const legacyBoard = (await h.rpc('state')).value.board
+  check('old board without revision loads as revision zero', legacyBoard.revision === 0)
+  const legacyCheckId = legacyBoard.tasks.find((entry) => entry.id === concurrent.id).checks[0].id
+  h = await host()
+  const reloaded = (await h.rpc('state')).value.board.tasks.find((entry) => entry.id === concurrent.id)
+  check('legacy acceptance IDs are usable and stable before the next save', typeof legacyCheckId === 'string'
+    && legacyCheckId === reloaded.checks[0].id)
   check('old board receives revision on next save', (await h.rpc('setTaskStatus', { id: task.id, status: 'todo' })).value.board.revision === 1)
+  const migrated = JSON.parse(await fs.readFile(file, 'utf8')).tasks.find((entry) => entry.id === concurrent.id)
+  check('next save persists the legacy acceptance ID', migrated.checks[0].id === legacyCheckId)
   check('legacy task without progress remains editable', (await h.rpc('upsertTask', { taskId: counted.id, note: 'legacy update' })).value.task.progress.total === 0)
   console.log(`\n${checks} BOARD RULE CHECKS PASSED`)
 } finally {
