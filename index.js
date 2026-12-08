@@ -48,9 +48,9 @@ function seedBoard() {
     projects: [
       {
         id: 'P-1',
-        name: 'AHP 协作台',
+        name: '示例项目',
         status: 'active',
-        goal: '现在只有「多次对比时」才统计细菌计数，改成：**单次检查做完 AI 分析后，也用同一套计数代码统计这份数据。**',
+        goal: '示例目标：把一个想法变成可验收的任务，派发给 agent，并在需要时由人拍板。这是首次打开时生成的样例，可以直接改名或新建项目。',
         currentTask: 'T-078',
         createdAt,
         updatedAt: nowIso(),
@@ -60,8 +60,8 @@ function seedBoard() {
       {
         id: 'D-1',
         projectId: 'P-1',
-        title: '什么时候数',
-        detail: '**AI 分析完成后自动数**，跟在分析任务里，不加按钮',
+        title: '先做哪一部分',
+        detail: '**先完成主流程**，周边功能放到下一轮',
         status: 'open',
         answer: '',
         createdAt,
@@ -70,8 +70,8 @@ function seedBoard() {
       {
         id: 'D-2',
         projectId: 'P-1',
-        title: '一次检查有多份媒体时数哪个',
-        detail: '**每一份做过 AI 分析的都数**（图片也数）；分析区跟着当前选中的那份显示，报告里每份一行',
+        title: '要不要保留旧的入口',
+        detail: '**保留**，标记为兼容入口，暂不删除',
         status: 'open',
         answer: '',
         createdAt,
@@ -80,8 +80,8 @@ function seedBoard() {
       {
         id: 'D-3',
         projectId: 'P-1',
-        title: '报告里怎么放',
-        detail: '在报告 AI 观察部分加一节「细菌计数」：带圈的计数图 + 总数 + 各形态数量，样式照对比报告。**本次检查也加**',
+        title: '验收标准以谁为准',
+        detail: '以任务卡上的验收清单为准；agent 补充的验收项需要人确认后再勾选',
         status: 'open',
         answer: '',
         createdAt,
@@ -90,8 +90,8 @@ function seedBoard() {
       {
         id: 'D-4',
         projectId: 'P-1',
-        title: 'AI 方案文字要不要提细菌量',
-        detail: '**不动方案文字**，只在分析区和报告里显示数字',
+        title: '遇到阻塞怎么办',
+        detail: '**先写清原因并停在当前步骤**，再发一张待拍板卡，不要自行猜测决定',
         status: 'open',
         answer: '',
         createdAt,
@@ -102,16 +102,16 @@ function seedBoard() {
       {
         id: 'T-078',
         projectId: 'P-1',
-        title: '后端：AI 分析后自动统计细菌计数，并提供读取接口',
+        title: '示例任务：梳理需求并补充验收项',
         status: 'doing',
         commander: 'claude',
         executor: 'deepseek',
         reviewer: 'human',
         progress: { passed: 0, total: 3 },
         checks: [
-          { label: '新测试全过：pytest 550 → 只增不减；ruff 0；函数表 0 问题；lean_metrics 超限 0；前端夹具 23/23 不受影响', ok: false },
-          { label: '`git diff` 只有 owns 里的文件；`backend/app/counting/**`、`db/models.py`、`migrations/`、`web/**` 0 改动', ok: false },
-          { label: '读码：全仓只有 `QuantityService.count_media` 一处调用 `count_video_file` / `count_image_file`', ok: false },
+          { label: '需求已复述并确认，范围写清楚', ok: false },
+          { label: '验收项覆盖主要风险，可直接勾选', ok: false },
+          { label: '自测通过，并在 note 里记录验证证据', ok: false },
         ],
         note: '',
         createdAt,
@@ -120,7 +120,7 @@ function seedBoard() {
       {
         id: 'T-079',
         projectId: 'P-1',
-        title: '工作台分析区显示细菌计数图',
+        title: '示例任务：完成第一个小改动',
         status: 'todo',
         commander: 'claude',
         executor: 'deepseek',
@@ -253,6 +253,36 @@ async function replaceBoardFile(temporary, file) {
   }
 }
 
+// fsync is best effort: a filesystem that rejects it only weakens the crash
+// guarantee, so a normal write still succeeds after the rename below.
+const SYNC_UNSUPPORTED_CODES = new Set(['EINVAL', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EISDIR'])
+
+async function syncFile(file) {
+  let handle
+  try {
+    handle = await fs.open(file, 'r+')
+    await handle.sync()
+  } catch (error) {
+    if (!SYNC_UNSUPPORTED_CODES.has(error?.code)) throw error
+  } finally {
+    if (handle !== undefined) await handle.close().catch(() => undefined)
+  }
+}
+
+/** Sync the directory too, so the rename itself survives a crash (POSIX only). */
+async function syncDirectory(directory) {
+  if (process.platform === 'win32') return
+  let handle
+  try {
+    handle = await fs.open(directory, 'r')
+    await handle.sync()
+  } catch {
+    // Directory fsync is not available everywhere; the file fsync still helps.
+  } finally {
+    if (handle !== undefined) await handle.close().catch(() => undefined)
+  }
+}
+
 async function persist(board) {
   await fs.mkdir(boardDirectory(), { recursive: true })
   const file = boardFile()
@@ -262,7 +292,11 @@ async function persist(board) {
   board.revision = (cached?.revision ?? board.revision ?? 0) + 1
   try {
     await fs.writeFile(temporary, `${JSON.stringify(board, null, 2)}\n`, 'utf8')
+    // rename is atomic, but a crash without fsync can still publish an empty
+    // or partially written file; flush the data before swapping the name in.
+    await syncFile(temporary)
     await replaceBoardFile(temporary, file)
+    await syncDirectory(boardDirectory())
     cached = structuredClone(board)
   } finally {
     await fs.rm(temporary, { force: true }).catch(() => undefined)
@@ -288,6 +322,8 @@ async function loadBoard() {
     const backup = `${file}.corrupt-${Date.now()}.json`
     // Do not replace the original unless its backup is safely written.
     await fs.copyFile(file, backup, constants.COPYFILE_EXCL)
+    // The backup must reach disk before the damaged original is replaced.
+    await syncFile(backup).catch(() => undefined)
     const seeded = normalizeBoard(seedBoard())
     await persist(seeded)
     return seeded
