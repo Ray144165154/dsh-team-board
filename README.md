@@ -141,12 +141,15 @@ Windows / Linux 在实现上具备跨平台基础，但模拟测试通过不能�
 - 顶部计数是全局统计，任务和决策内容按所选项目显示。
 - 共用同一 DSH_HOME 的 profile 共享看板；不支持多个 Host 进程同时写同一份文件。
 - 每条任务的派发和传话历史各保留最近 10 条；投递防重日志只保留 7 天内最近 200 条终态记录（`pending` 永久保留），且不会随页面轮询下发。
+- RPC 走 DSH 本机的 `/api/dsh-team-board`，没有额外鉴权：能访问该端口的本地进程就能读写看板、向会话投递消息；请把它当作本机单人工具，不要当作跨用户隔离的存储。
 
 ## 开发与检查
 
 Host 位于 `index.js`，负责存储、工具、RPC 和会话投递；Client 位于 `client.js`，负责侧边栏入口和页面。两者共享同一套 Host 数据规则。
 
 ```bash
+npm test  # 依次运行下面五组脚本
+
 node test/verify-host.mjs
 node test/check-client.mjs
 node test/verify-reliability.mjs
@@ -154,7 +157,7 @@ node test/verify-client-retry.mjs
 node test/verify-board-rules.mjs
 ```
 
-这五组检查覆盖 Host 行为、Client 契约、存储和投递故障、页面交互和看板规则。测试使用临时数据或模拟上下文。CI 在 macOS、Windows 和 Linux 上运行同一套脚本。
+`npm test` 会依次运行这五组检查；它们覆盖 Host 行为、Client 契约、存储和投递故障、页面交互和看板规则。测试使用临时数据或模拟上下文，不需要安装依赖。CI 在 macOS、Windows 和 Linux 上运行同一套脚本。
 
 架构、目录结构和完整接口见[开发文档](docs/reference.md)，历史变更见 [CHANGELOG](CHANGELOG.md)。
 

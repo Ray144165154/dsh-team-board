@@ -128,17 +128,17 @@ flowchart LR
   "version": 1,
   "revision": 12,
   "updatedAt": "2026-11-04T08:08:10.518Z",
-  "projects": [{ "id": "P-1", "name": "AHP 协作台", "goal": "…", "currentTask": "T-078" }],
+  "projects": [{ "id": "P-1", "name": "示例项目", "goal": "…", "currentTask": "T-078" }],
   "decisions": [{
-    "id": "D-1", "projectId": "P-1", "title": "什么时候数", "status": "answered", "answer": "分析完成后自动数",
+    "id": "D-1", "projectId": "P-1", "title": "先做哪一部分", "status": "answered", "answer": "先完成主流程",
     "sourceSessionId": "session-…", "sourceSessionTitle": "执行会话",
     "delivery": { "status": "sent", "sessionId": "session-…", "sessionTitle": "执行会话", "mode": "queue", "at": "2026-11-04T08:20:00.000Z" }
   }],
   "tasks": [{
-    "id": "T-078", "projectId": "P-1", "title": "后端：…", "status": "doing",
+    "id": "T-078", "projectId": "P-1", "title": "示例任务：…", "status": "doing",
     "commander": "claude", "executor": "deepseek", "reviewer": "human",
     "progress": { "passed": 0, "total": 3 },
-    "checks": [{ "id": "43ac89c9-843a-43ba-bc11-594fb55d1ed2", "label": "新测试全过", "ok": false }],
+    "checks": [{ "id": "43ac89c9-843a-43ba-bc11-594fb55d1ed2", "label": "需求已复述并确认", "ok": false }],
     "dispatches": [{ "status": "sent", "sessionId": "session-…", "sessionTitle": "执行会话", "mode": "queue", "at": "…", "note": "先跑测试" }],
     "messages": [{ "text": "先别动前端", "at": "…", "sessionId": "session-…", "sessionTitle": "执行会话" }]
   }]
@@ -159,13 +159,13 @@ flowchart LR
 
 ```
 .
-├── index.js                 # Host：存储 + 三个工具 + 10 个 RPC 方法 + 会话投递
+├── index.js                 # Host：存储 + 三个工具 + 11 个 RPC 方法 + 会话投递
 ├── client.js                # Client：侧边栏图标 + 协作台页面（GO 派发 / 传话 / 投递状态）
 ├── package.json             # bundle 清单（dsh.bundle / dsh.client）
 ├── cordis.patch.yml         # 把插件插入 profile 的 patch
 ├── locale/{zh,en}.json      # 插件页显示的名称与描述
 ├── icon.svg                 # 插件图标
-├── test/verify-host.mjs     # Host 行为回归（77 项）
+├── test/verify-host.mjs     # Host 行为回归（88 项）
 ├── test/check-client.mjs    # Client 静态契约检查
 ├── test/verify-reliability.mjs # 存储与投递异常回归
 ├── test/verify-client-retry.mjs # Client 重试、页面重载与响应乱序回归

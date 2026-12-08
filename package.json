@@ -1,9 +1,24 @@
 {
   "name": "@local/dsh-team-board",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "协作台：多 agent 协作协议看板，含 GO 派发、人机传话、待拍板卡与 agent 读写工具",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ray144165154/dsh-team-board.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Ray144165154/dsh-team-board/issues"
+  },
+  "homepage": "https://github.com/Ray144165154/dsh-team-board#readme",
+  "scripts": {
+    "test": "node test/verify-host.mjs && node test/check-client.mjs && node test/verify-reliability.mjs && node test/verify-client-retry.mjs && node test/verify-board-rules.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -18,7 +33,9 @@
     "icon.svg"
   ],
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true
