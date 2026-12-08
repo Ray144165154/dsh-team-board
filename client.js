@@ -109,6 +109,19 @@ window.__ModuleLoader__.load({
       'error.sessions': '读取会话失败：',
       'error.compose': '传话失败：',
       'error.delivery': '重发失败：',
+      'summary.blocked': '阻塞',
+      'task.blocked': '等待拍板',
+      'task.blockedTitle': '这条任务有一张未回复的待拍板卡',
+      'filter.search': '搜索任务',
+      'filter.placeholder': '搜索标题、ID 或验收项',
+      'filter.status': '状态筛选',
+      'filter.all': '全部状态',
+      'filter.todo': 'TODO',
+      'filter.doing': 'DOING',
+      'filter.done': 'DONE',
+      'filter.blocked': '阻塞',
+      'filter.clear': '清除筛选',
+      'task.filterEmpty': '没有符合当前筛选的任务。',
     }
 
     const en = {
@@ -205,6 +218,19 @@ window.__ModuleLoader__.load({
       'error.sessions': 'Could not read sessions: ',
       'error.compose': 'Could not send the message: ',
       'error.delivery': 'Could not resend the decision: ',
+      'summary.blocked': 'blocked',
+      'task.blocked': 'Awaiting decision',
+      'task.blockedTitle': 'An open decision card blocks this task',
+      'filter.search': 'Search tasks',
+      'filter.placeholder': 'Search title, ID or acceptance checks',
+      'filter.status': 'Filter by status',
+      'filter.all': 'All statuses',
+      'filter.todo': 'TODO',
+      'filter.doing': 'DOING',
+      'filter.done': 'DONE',
+      'filter.blocked': 'Blocked',
+      'filter.clear': 'Clear filters',
+      'task.filterEmpty': 'No task matches the current filters.',
     }
 
     /* ---------------------------------------------------------------- */
@@ -247,6 +273,11 @@ window.__ModuleLoader__.load({
 .tb-sectionHead { display: flex; align-items: baseline; gap: 8px; margin: 26px 0 10px; }
 .tb-sectionTitle { margin: 0; font-size: 14px; line-height: 22px; font-weight: 600; }
 .tb-sectionCount { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.tb-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.tb-filters .tb-input { flex: 1 1 240px; min-height: 32px; padding: 5px 10px; }
+.tb-filters .tb-select { flex: none; }
+.tb-task[data-blocked="true"] { border-color: var(--dsw-alias-state-warn-primary); }
+.tb-blocked { flex: none; padding: 1px 8px; border: 1px solid var(--dsw-alias-state-warn-primary); border-radius: 999px; color: var(--dsw-alias-state-warn-primary); font-size: 11px; line-height: 18px; }
 
 .tb-card { margin-bottom: 10px; padding: 14px 16px 16px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }
 .tb-cardHead { display: flex; align-items: center; gap: 8px; }
@@ -612,7 +643,7 @@ window.__ModuleLoader__.load({
         h('button', { type: 'button', className: 'tb-secondary', disabled: busy, onClick: onCancel }, t('action.cancel'))))
     }
 
-    function TaskCard({ task, edit, onOpenEdit, onEditChange, onEditSave, onEditCancel, dispatch, sessions, onCycle, onToggleCheck, busyCheck, onOpenDispatch, onDispatchClose, onDispatchTarget, onDispatchNote, onDispatchSubmit, t }) {
+    function TaskCard({ task, blocked, edit, onOpenEdit, onEditChange, onEditSave, onEditCancel, dispatch, sessions, onCycle, onToggleCheck, busyCheck, onOpenDispatch, onDispatchClose, onDispatchTarget, onDispatchNote, onDispatchSubmit, t }) {
       const checks = Array.isArray(task.checks) ? task.checks : []
       const progress = task.progress ?? { passed: 0, total: 0 }
       const meta = [
@@ -626,7 +657,7 @@ window.__ModuleLoader__.load({
       const dispatchLabel = lastDispatch === null
         ? ''
         : `${t('dispatch.recorded')} · ${lastDispatch.sessionTitle || t('session.untitled')}${clockOf(lastDispatch.at) === '' ? '' : ` · ${clockOf(lastDispatch.at)}`}`
-      return h('article', { className: 'tb-task', 'data-task': task.id },
+      return h('article', { className: 'tb-task', 'data-task': task.id, 'data-blocked': blocked ? 'true' : 'false' },
         h('div', { className: 'tb-taskHead' },
           h('span', { className: 'tb-taskId' }, task.id),
           h('h3', { className: 'tb-taskTitle' }, task.title),
@@ -638,6 +669,7 @@ window.__ModuleLoader__.load({
             'aria-label': `${t('task.toggle')} · ${STATUS_TEXT[task.status] ?? String(task.status ?? 'TODO')}`,
             onClick: () => onCycle(task),
           }, STATUS_TEXT[task.status] ?? String(task.status ?? 'TODO')),
+          blocked ? h('span', { className: 'tb-blocked', title: t('task.blockedTitle') }, t('task.blocked')) : null,
           edit ? null : h('button', {
             type: 'button',
             className: 'tb-secondary',
@@ -727,6 +759,7 @@ window.__ModuleLoader__.load({
       const [retry, setRetry] = React.useState({ id: '', busy: false })
       const [quickDrafts, setQuickDrafts] = React.useState({})
       const [quickBusy, setQuickBusy] = React.useState(false)
+      const [taskFilter, setTaskFilter] = React.useState({ query: '', status: 'all' })
       const quickSending = React.useRef(false)
       const live = React.useRef(true)
       const busy = React.useRef(false)
@@ -1197,10 +1230,32 @@ window.__ModuleLoader__.load({
       const quickDraft = quickDrafts[project?.id] ?? { title: '', ...initialTarget(projectRecipient(project?.id)) }
       const openDecisions = decisions.filter((entry) => entry.status === 'open')
       const activeProjects = projects.filter((entry) => entry.status === 'active')
+      // A task is blocked while one of its open decisions still waits for a human.
+      const blockedTaskIds = new Set(openDecisions
+        .filter((entry) => typeof entry.taskId === 'string')
+        .map((entry) => entry.taskId))
+      const blockedCount = tasks.filter((entry) => blockedTaskIds.has(entry.id)).length
+      const query = taskFilter.query.trim().toLowerCase()
+      const filterActive = query !== '' || taskFilter.status !== 'all'
+      const matchesFilter = (task) => {
+        if (taskFilter.status === 'blocked' && !blockedTaskIds.has(task.id)) return false
+        if (taskFilter.status !== 'all' && taskFilter.status !== 'blocked' && task.status !== taskFilter.status) return false
+        if (query === '') return true
+        const labels = Array.isArray(task.checks) ? task.checks.map((check) => check.label) : []
+        return [task.id, task.title, task.note, ...labels]
+          .filter((value) => typeof value === 'string')
+          .join('\n').toLowerCase().includes(query)
+      }
+      // Only lift blocked tasks; keep the stored order stable so cards do not
+      // jump around every time a status changes.
+      const visibleTasks = projectTasks
+        .filter(matchesFilter)
+        .sort((left, right) => Number(blockedTaskIds.has(right.id)) - Number(blockedTaskIds.has(left.id)))
       const summary = [
         `${t('summary.projects')} ${projects.length}`,
         `${t('summary.active')} ${activeProjects.length}`,
         `${t('summary.decisions')} ${openDecisions.length}`,
+        `${t('summary.blocked')} ${blockedCount}`,
       ].join(' · ')
       const errorMessage = notice !== null
         ? notice.message
@@ -1321,13 +1376,41 @@ window.__ModuleLoader__.load({
             ],
           h('div', { className: 'tb-sectionHead' },
             h('h2', { className: 'tb-sectionTitle' }, t('section.tasks')),
-            h('span', { className: 'tb-sectionCount' }, String(projectTasks.length)),
+            h('span', { className: 'tb-sectionCount' }, filterActive ? `${visibleTasks.length}/${projectTasks.length}` : String(projectTasks.length)),
             h('span', { className: 'tb-spacer' }),
             project === null || taskFormOpen ? null : h('button', {
               type: 'button',
               className: 'tb-secondary',
               onClick: () => setTaskFormOpen(true),
             }, t('task.create'))),
+          projectTasks.length === 0
+            ? null
+            : h('div', { className: 'tb-filters' },
+              h('input', {
+                type: 'search',
+                className: 'tb-input',
+                value: taskFilter.query,
+                placeholder: t('filter.placeholder'),
+                'aria-label': t('filter.search'),
+                onChange: (event) => setTaskFilter((previous) => ({ ...previous, query: event.target.value })),
+              }),
+              h('select', {
+                className: 'tb-select',
+                value: taskFilter.status,
+                'aria-label': t('filter.status'),
+                onChange: (event) => setTaskFilter((previous) => ({ ...previous, status: event.target.value })),
+              }, [
+                ['all', t('filter.all')],
+                ['blocked', t('filter.blocked')],
+                ['todo', t('filter.todo')],
+                ['doing', t('filter.doing')],
+                ['done', t('filter.done')],
+              ].map(([value, label]) => h('option', { key: value, value }, label))),
+              filterActive ? h('button', {
+                type: 'button',
+                className: 'tb-secondary',
+                onClick: () => setTaskFilter({ query: '', status: 'all' }),
+              }, t('filter.clear')) : null),
           taskFormOpen
             ? h('div', { className: 'tb-inlineForm tb-taskForm' },
               h('input', {
@@ -1359,26 +1442,29 @@ window.__ModuleLoader__.load({
             : null,
           projectTasks.length === 0
             ? emptyState(t('task.empty'))
-            : projectTasks.map((task) => h(TaskCard, {
-              key: task.id,
-              task,
-              edit: taskEdits[task.id],
-              onOpenEdit: openTaskEdit,
-              onEditChange: changeTaskEdit,
-              onEditSave: (entry) => { void saveTaskEdit(entry) },
-              onEditCancel: closeTaskEdit,
-              dispatch: dispatchForTask(task),
-              sessions: sessionsState,
-              onCycle: (entry) => { void cycleStatus(entry) },
-              onToggleCheck: (taskId, checkId, ok) => { void toggleCheck(taskId, checkId, ok) },
-              busyCheck: checkBusy,
-              onOpenDispatch: openDispatch,
-              onDispatchClose: closeDispatch,
-              onDispatchTarget: changeDispatchTarget,
-              onDispatchNote: changeDispatchNote,
-              onDispatchSubmit: () => { void submitDispatch() },
-              t,
-            })),
+            : visibleTasks.length === 0
+              ? emptyState(t('task.filterEmpty'))
+              : visibleTasks.map((task) => h(TaskCard, {
+                key: task.id,
+                task,
+                blocked: blockedTaskIds.has(task.id),
+                edit: taskEdits[task.id],
+                onOpenEdit: openTaskEdit,
+                onEditChange: changeTaskEdit,
+                onEditSave: (entry) => { void saveTaskEdit(entry) },
+                onEditCancel: closeTaskEdit,
+                dispatch: dispatchForTask(task),
+                sessions: sessionsState,
+                onCycle: (entry) => { void cycleStatus(entry) },
+                onToggleCheck: (taskId, checkId, ok) => { void toggleCheck(taskId, checkId, ok) },
+                busyCheck: checkBusy,
+                onOpenDispatch: openDispatch,
+                onDispatchClose: closeDispatch,
+                onDispatchTarget: changeDispatchTarget,
+                onDispatchNote: changeDispatchNote,
+                onDispatchSubmit: () => { void submitDispatch() },
+                t,
+              })),
           h(ComposePanel, {
             sessions: sessionsState,
             target: compose.target,

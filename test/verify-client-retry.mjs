@@ -372,4 +372,30 @@ assert.equal(quickPanel().draft.title, 'P2 draft', 'other project draft survives
 assert.equal(quickPanel().draft.targetLost, true, 'unavailable recipient is cleared in the other project too')
 console.log('  ok   quick entry: combined submission, double click, retry ID, warning and successful reset')
 console.log('  ok   project recipients: reload, GO defaults, isolated drafts and explicit reselection after session removal')
+// Blocked derivation and task filtering
+const filterBoard = {
+  projects: [{ id: 'P-1', name: 'Test', status: 'active', goal: '' }],
+  decisions: [{ id: 'D-1', projectId: 'P-1', taskId: 'T-1', title: 'Q', status: 'open' }],
+  tasks: [
+    { id: 'T-1', projectId: 'P-1', title: 'Blocked task', status: 'todo', checks: [] },
+    { id: 'T-2', projectId: 'P-1', title: 'Free task', status: 'todo', checks: [] },
+  ],
+  revision: 1,
+}
+const filterPage = page(() => { throw new Error('unexpected RPC') }, undefined, filterBoard)
+assert.equal(filterPage('TaskCard').blocked, true, 'a task with an open decision is marked blocked')
+assert.equal(filterPage('TaskCard').task.id, 'T-1', 'blocked tasks are listed first')
+const searchInput = () => filterPage(node => node.type === 'input' && node.props?.['aria-label'] === 'filter.search')
+searchInput().onChange({ target: { value: 'free' } })
+assert.equal(filterPage('TaskCard').task.id, 'T-2', 'search narrows the task list')
+searchInput().onChange({ target: { value: 'nothing' } })
+assert.equal(filterPage('TaskCard'), undefined, 'search with no match hides every card')
+searchInput().onChange({ target: { value: '' } })
+const statusSelect = () => filterPage(node => node.type === 'select' && node.props?.['aria-label'] === 'filter.status')
+statusSelect().onChange({ target: { value: 'blocked' } })
+assert.equal(filterPage('TaskCard').task.id, 'T-1', 'status filter keeps only blocked tasks')
+statusSelect().onChange({ target: { value: 'done' } })
+assert.equal(filterPage('TaskCard'), undefined, 'status filter with no match hides every card')
+console.log('  ok   blocked tasks are flagged, sorted first, and reachable through search and status filters')
+
 console.log('\nCLIENT RETRY / SNAPSHOT / RPC / EDITING / QUICK ENTRY CHECKS PASSED')

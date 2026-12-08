@@ -170,12 +170,24 @@ check('tool recomputes progress from doneChecks', updated.task.progress.passed =
 const askedTool = await tools.get('collab_decision_ask').execute({ title: '临时拍板', detail: '**加粗**测试' }, { signal: new AbortController().signal })
 check('tool asks a decision -> D-5', askedTool.decision.id === 'D-5' && askedTool.decision.status === 'open', askedTool.decision)
 
+const blockedAsk = await tools.get('collab_decision_ask').execute({ taskId: 'T-080', projectId: 'P-1', title: '阻塞测试' }, { signal: new AbortController().signal })
+check('tool asks a decision with a task', blockedAsk.decision.id === 'D-6' && blockedAsk.decision.taskId === 'T-080', blockedAsk.decision)
+
 const readBack = await readTool.execute({}, { signal: new AbortController().signal })
 check('read tool sees the new task', readBack.tasks.some((task) => task.id === 'T-080'), readBack.tasks.map((task) => task.id))
 check('read tool shows the answer', readBack.decisions.find((entry) => entry.id === 'D-1')?.answer === '分析完成后自动数')
 
 const projectOnly = await readTool.execute({ projectId: 'P-1' }, { signal: new AbortController().signal })
-check('project read shape', projectOnly.project?.id === 'P-1' && projectOnly.tasks.length === 3, projectOnly.project)
+const blockedTask = projectOnly.tasks.find((task) => task.id === 'T-080')
+check('project read shape', projectOnly.project?.id === 'P-1' && projectOnly.tasks.length === 2, projectOnly.tasks.map((task) => task.id))
+check('compact read omits done tasks', !projectOnly.tasks.some((task) => task.status === 'done'), projectOnly.tasks.map((task) => task.status))
+check('compact read reports counts', projectOnly.counts?.tasks === 3 && projectOnly.counts?.done === 1 && projectOnly.counts?.blocked === 1, projectOnly.counts)
+check('blocked task is flagged for agents', blockedTask?.blocked === true, blockedTask?.blocked)
+check('compact read omits history and createdAt', projectOnly.tasks.every((task) => task.dispatches === undefined && task.createdAt === undefined), projectOnly.tasks[0])
+const fullRead = await readTool.execute({ projectId: 'P-1', includeDone: true, full: true }, { signal: new AbortController().signal })
+check('full read restores done tasks and complete records', fullRead.tasks.length === 3
+  && fullRead.tasks.some((task) => task.status === 'done')
+  && typeof fullRead.tasks.find((task) => task.id === 'T-078')?.createdAt === 'string', fullRead.tasks.map((task) => task.id))
 
 const missingProject = await readTool.execute({ projectId: 'P-9' }, { signal: new AbortController().signal }).then(
   () => 'resolved',

@@ -32,10 +32,12 @@ flowchart LR
 ```
 
 ```json
-{ "projectId": "P-1" }
+{ "projectId": "P-1", "includeDone": true, "full": false }
 ```
 
-返回 `{ projects, decisions, tasks }`（单项目时返回 `{ project, decisions, tasks }`）。已拍板的卡带 `status: "answered"` 和 `answer`。
+返回 `{ projects, decisions, tasks, counts }`（单项目时返回 `{ project, decisions, tasks, counts }`）。`counts` 给出返回范围内的任务总数、各状态数量、阻塞数与未答决策数。
+
+默认只返回未完成（非 `done`）任务，并省略 `dispatches` / `messages` / `createdAt`；`includeDone: true` 把已完成任务带回来，`full: true` 再恢复完整任务记录（含派发与传话历史）。每个任务带 `blocked`：当有未答复的待拍板卡关联到该任务时为 `true`。已拍板的卡带 `status: "answered"` 和 `answer`。
 
 ### `collab_task_upsert`
 
@@ -165,7 +167,7 @@ flowchart LR
 ├── cordis.patch.yml         # 把插件插入 profile 的 patch
 ├── locale/{zh,en}.json      # 插件页显示的名称与描述
 ├── icon.svg                 # 插件图标
-├── test/verify-host.mjs     # Host 行为回归（88 项）
+├── test/verify-host.mjs     # Host 行为回归（94 项）
 ├── test/check-client.mjs    # Client 静态契约检查
 ├── test/verify-reliability.mjs # 存储与投递异常回归
 ├── test/verify-client-retry.mjs # Client 重试、页面重载与响应乱序回归

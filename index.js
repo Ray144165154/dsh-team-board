@@ -704,18 +704,67 @@ async function getState() {
   return { board }
 }
 
-async function readProject(projectId) {
+/**
+ * A compact task record for model-facing reads. Routine reads should not
+ * carry dispatch/message history; `full` restores the stored record.
+ */
+function taskForRead(task, full, blocked) {
+  if (full) return { ...task, blocked }
+  const dispatches = Array.isArray(task.dispatches) ? task.dispatches : []
+  return {
+    id: task.id,
+    projectId: task.projectId,
+    title: task.title,
+    status: task.status,
+    commander: task.commander,
+    executor: task.executor,
+    reviewer: task.reviewer,
+    progress: task.progress,
+    checks: task.checks,
+    note: task.note,
+    blocked,
+    updatedAt: task.updatedAt,
+    lastDispatch: dispatches.length === 0 ? undefined : dispatches[dispatches.length - 1],
+  }
+}
+
+/**
+ * Read the board for an agent. Finished tasks are omitted by default so a
+ * growing board does not flood the model context; `includeDone` brings them
+ * back, and `full` also restores dispatch/message history.
+ */
+async function readProject(projectId, options = {}) {
+  const includeDone = options.includeDone === true
+  const full = options.full === true
   const board = await readBoard()
+  const blockedTasks = new Set(board.decisions
+    .filter((decision) => decision.status === 'open' && typeof decision.taskId === 'string')
+    .map((decision) => decision.taskId))
+  const scope = (tasks, decisions, projects) => {
+    const visible = includeDone ? tasks : tasks.filter((task) => task.status !== 'done')
+    return {
+      tasks: visible.map((task) => taskForRead(task, full, blockedTasks.has(task.id))),
+      counts: {
+        projects,
+        tasks: tasks.length,
+        todo: tasks.filter((task) => task.status === 'todo').length,
+        doing: tasks.filter((task) => task.status === 'doing').length,
+        done: tasks.filter((task) => task.status === 'done').length,
+        blocked: tasks.filter((task) => blockedTasks.has(task.id)).length,
+        openDecisions: decisions.filter((decision) => decision.status === 'open').length,
+      },
+    }
+  }
   if (projectId !== undefined) {
     const project = board.projects.find((entry) => entry.id === projectId)
     if (project === undefined) throw new Error(`unknown project ${projectId}`)
-    return {
-      project,
-      decisions: board.decisions.filter((decision) => decision.projectId === project.id),
-      tasks: board.tasks.filter((task) => task.projectId === project.id),
-    }
+    const decisions = board.decisions.filter((decision) => decision.projectId === project.id)
+    const tasks = board.tasks.filter((task) => task.projectId === project.id)
+    const { tasks: visible, counts } = scope(tasks, decisions, 1)
+    return { project, decisions, tasks: visible, counts }
   }
-  return { projects: board.projects, decisions: board.decisions, tasks: board.tasks }
+  const { tasks: visible, counts } = scope(board.tasks, board.decisions, board.projects.length)
+  return { projects: board.projects, decisions: board.decisions, tasks: visible, counts }
 }
 
 async function answerDecision(input) {
@@ -1106,17 +1155,19 @@ function boardOutput(render) {
 function registerTools(ctx) {
   ctx.effect(() => ctx.tools.register({
     name: 'collab_board_read',
-    description: 'Read the human collaboration board (协作台): projects with their goal and current task, decision cards awaiting the human (待拍板) together with the answer once one is given, and tasks with commander/executor/reviewer roles, status, progress, acceptance checks and note. Call it before picking up board work and again before reporting, so status and evidence stay current.',
+    description: 'Read the human collaboration board (协作台): projects with their goal and current task, decision cards awaiting the human (待拍板) together with the answer once one is given, tasks with commander/executor/reviewer roles, status, progress, acceptance checks and note, plus counts for the returned scope. Done tasks are omitted by default to keep the read small: pass includeDone to include them, and full for dispatch/message history. A task reports blocked=true while an open decision is tied to it. Call it before picking up board work and again before reporting, so status and evidence stay current.',
     parameters: {
       type: 'object',
       properties: {
         projectId: { type: 'string', description: 'Optional project id. Omit to read the whole board.' },
+        includeDone: { type: 'boolean', description: 'Include finished tasks. Defaults to false.' },
+        full: { type: 'boolean', description: 'Return complete task records, including dispatch and message history. Defaults to false.' },
       },
       additionalProperties: false,
     },
     output: boardOutput((_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }]),
     async execute(args) {
-      return readProject(args?.projectId)
+      return readProject(args?.projectId, args ?? {})
     },
   }), 'team-board: collab_board_read')
 
