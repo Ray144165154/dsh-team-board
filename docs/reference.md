@@ -58,6 +58,7 @@ flowchart LR
 ```json
 {
   "taskId": "<创建接口返回的任务 ID>",
+  "runId": "<派发消息中的编号或创建时返回的 task.run.id>",
   "status": "doing",
   "doneChecks": ["图能渲染"],
   "progressPassed": 1,
@@ -70,19 +71,22 @@ flowchart LR
 | `taskId` | string | 已有任务 id；省略则新建 |
 | `projectId` | string | 新建时省略用第一个项目；更新时必须与已有任务所属项目一致 |
 | `title` | string | 标题（新建时必填；提供时不能是空白） |
-| `status` | `todo` \| `doing` \| `done` | 状态 |
+| `status` | `todo` / `doing` / `review` / `done` | 工具提交 done 自动转为 review，等待人工验收 |
+| `dependsOn` | string | 创建时指定同项目的单个前置任务 ID，后续由页面编辑 |
 | `commander` / `executor` / `reviewer` | string | 三个角色 |
 | `progressPassed` / `progressTotal` | integer | 非负安全整数，手动进度须满足通过数 ≤ 总数；有验收清单时以清单计算结果为准 |
 | `checks` | string[] | 验收项全量替换；**同名的完成态会保留** |
-| `doneChecks` | string[] | 本次标记通过的验收项 |
+| `runId` | string | 更新时须匹配当前执行编号和会话。独立复核使用 reviewId |
+| `doneChecks` | string[] | 按唯一名称勾选，重名或不存在会拒绝 |
+| `doneCheckIds` | string[] | 按验收项 ID 勾选，可区分同名项 |
 | `note` | string | 卡上的备注 |
 
 ### `collab_decision_ask`
 
-发一张待拍板卡。**一个问题一张卡**，标题短一点。任务相关的问题请携带 `taskId`，决策卡会记录任务关联，并从任务确定项目；同时提供 `projectId` 时两者必须一致。
+发一张待拍板卡。**一个问题一张卡**，标题短一点。关联任务的问题必须携带执行编号 `runId`，包括自动匹配的任务。请同时携带 `taskId`，决策卡会记录任务关联，并从任务确定项目；同时提供 `projectId` 时两者必须一致。
 
 ```json
-{ "taskId": "T-078", "projectId": "P-1", "title": "什么时候数", "detail": "**AI 分析完成后自动数**，跟在分析任务里，不加按钮" }
+{ "taskId": "T-078", "runId": "<当前执行编号>", "projectId": "P-1", "title": "什么时候数", "detail": "**AI 分析完成后自动数**，跟在分析任务里，不加按钮" }
 ```
 
 `taskId` 和 `projectId` 都省略时，如果提问会话仅有一条仍在进行的派发任务，会自动关联该任务；单项目、无派发上下文时仍默认用唯一项目。会话对应多条进行中任务，或多项目下无法确定归属时，会要求显式提供 `taskId` 或 `projectId`，不会悄悄归入第一个项目。派发提示中已给出准确参数。
@@ -104,8 +108,14 @@ flowchart LR
 | `createProject` | `{ name, goal? }` | `{ board, project }` | 页面 / 新建项目 |
 | `upsertTask` | 同 `collab_task_upsert`，另支持 `expected?` | `{ board, task }` | 页面新建和编辑任务 |
 | `createAndDispatch` | `{ projectId, title, sessionId, requestId }` | `{ board, task, delivery, warning? }` | 顶部一句话创建并派发；标题最多 200 字符，固定 queue 模式 |
-| `dispatchTask` | `{ taskId, sessionId, requestId, note?, mode? }` | `{ board, task, delivery }` | 页面 `GO`：把任务 prompt 投进会话，任务转 `doing` |
+| `dispatchTask` | `{ taskId, sessionId, requestId, note?, mode? }` | `{ board, task, delivery }` | 页面 `GO`：把任务 prompt 投进会话，任务转 `doing`，`awaitingAck: true` 表示尚未收到回报，工具更新会清除此标记并记录 `agentAt` |
 | `sendMessage` | `{ sessionId, text, requestId, taskId?, mode? }` | `{ board, task?, delivery }` | 页面「传话」：把人的一句话投进会话 |
+
+页面更新已有任务时不允许通过 `upsertTask` 改状态。用 `setTaskStatus` 依次从 todo 到 doing、review、done，建议传 expectedAt 防止误操作。完成后只有重新打开到 todo 才允许修改。自动派发、手动 GO 和快捷派发共享执行编号机制。执行者更新使用当前会话和 runId 双重匹配。任务的 history 内保存事件及 approved 事件的 snapshot，精简读取不包含时间线。此机制防止误操作，不提供多用户访问隔离。
+
+页面可用 `saveMemory({projectId, memory, expected})` 保存共享记忆，expected 为原文（空值用空字符串）。页面调用 `upsertTask` 可设置 `autoTarget` 和 `reviewTarget` 会话 ID，空字符串表示关闭。前者在前置任务从 review 转为 done 时一次性消费，复用 pending 与回执持久化机制。
+
+任务进入 review 时若配置了复核会话，会收到带唯一 reviewId 的请求。也可通过页面 `requestAudit({taskId, expectedAt})` 补发尚未请求或投递失败的复核。指定会话调用 `collab_task_upsert({taskId, reviewId, verdict, evidence})`，verdict 取 pass 或 changes。服务端核验会话和请求 ID，结果保存在 task.audit。人修改复核目标、结果或验收清单后需要重新复核。
 
 旧版 `toggleCheck` 仍可传 `{ taskId, index, ok? }`。省略 `ok` 时按索引翻转，建议调用方改用 `checkId` 和明确的布尔值，避免清单重排时更新错项。
 

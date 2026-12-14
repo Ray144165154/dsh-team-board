@@ -16,6 +16,31 @@ function check(label, condition) {
   checks++
   console.log(`  ok   ${label}`)
 }
+/** DSH 0.3 rejects a tool result that contains undefined (not lossless JSON). */
+function losslessFailure(value, at = 'value', seen = new Set()) {
+  if (value === undefined) return `${at} is undefined`
+  if (typeof value === 'number') return Number.isFinite(value) && !Object.is(value, -0) ? null : `${at} is not a lossless number`
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return null
+  if (typeof value !== 'object') return `${at} is ${typeof value}`
+  if (seen.has(value)) return `${at} is circular`
+  if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype) return `${at} is not a plain object`
+  seen.add(value)
+  for (const key of Object.keys(value)) {
+    const failure = losslessFailure(value[key], `${at}.${key}`, seen)
+    if (failure !== null) return failure
+  }
+  seen.delete(value)
+  return null
+}
+const strictTools = source => new Map([...source].map(([name, tool]) => [name, {
+  ...tool,
+  async execute(...args) {
+    const value = await tool.execute(...args)
+    const failure = losslessFailure(value)
+    assert.equal(failure, null, `${name} returned lossless JSON: ${failure}`)
+    return value
+  },
+}]))
 async function host() {
   let route
   const tools = new Map()
@@ -23,11 +48,11 @@ async function host() {
   apply({
     effect(fn) { fn(); return () => {} },
     tools: { register(tool) { tools.set(tool.name, tool); return () => {} } },
-    get: name => name === 'agents' ? { get: () => agent } : undefined,
+    get: name => name === 'agents' ? { get: id => id === 'closed' ? undefined : agent } : undefined,
     connection: { fetch: { register(value) { route = value; return () => {} } } },
   })
   return {
-    tools,
+    tools: strictTools(tools),
     async rpc(method, payload = {}) {
       const response = await route.fetch(new Request('http://localhost/api/dsh-team-board', {
         method: 'POST', headers: { 'content-type': 'application/json' },
@@ -51,9 +76,10 @@ try {
   await h.rpc('dispatchTask', { taskId: task.id, sessionId: 'worker', requestId: 'dispatch-second' })
   const prompt = inbox.at(-1).content[0].text
   check('dispatch prompt includes exact task and project arguments', prompt.includes(JSON.stringify({ taskId: task.id, projectId: project.id })) && prompt.includes('collab_decision_ask'))
-  const inferred = await ask({ title: 'question from executor' })
+  const initialRun = (await h.rpc('state')).value.board.tasks.find(t => t.id === task.id).run.id
+  const inferred = await ask({ runId: initialRun, title: 'question from executor' })
   check('omitted project is inferred from the session dispatch', inferred.decision.projectId === project.id && inferred.decision.taskId === task.id)
-  const explicit = await ask({ title: 'linked question', taskId: task.id })
+  const explicit = await ask({ runId: initialRun, title: 'linked question', taskId: task.id })
   check('taskId determines decision project', explicit.decision.taskId === task.id && explicit.decision.projectId === project.id)
   await assert.rejects(() => ask({ title: 'wrong project', taskId: task.id, projectId: 'P-1' }), /does not belong/)
   check('decision rejects mismatched task and project', true)
@@ -64,8 +90,8 @@ try {
   check('multiple active dispatches require explicit context', true)
   const chosen = await ask({ title: 'explicit project', projectId: project.id })
   check('explicit project resolves ambiguous session without inventing a task', chosen.decision.projectId === project.id && chosen.decision.taskId === undefined)
-  await h.rpc('setTaskStatus', { id: 'T-079', status: 'done' })
-  check('finished dispatch no longer makes routing ambiguous', (await ask({ title: 'remaining active task' })).decision.taskId === task.id)
+  await h.rpc('setTaskStatus', { id: 'T-079', status: 'todo' })
+  check('returned dispatch no longer makes routing ambiguous', (await ask({ runId: initialRun, title: 'remaining active task' })).decision.taskId === task.id)
   const updated = await h.rpc('upsertTask', { taskId: task.id, note: 'update without project' })
   check('task update keeps its existing project', updated.ok && updated.value.task.projectId === project.id)
   check('task update rejects another project', !(await h.rpc('upsertTask', { taskId: task.id, projectId: 'P-1', note: 'wrong' })).ok)
@@ -91,13 +117,13 @@ try {
   const override = (await h.rpc('upsertTask', { taskId: checklist.id, progressPassed: 100, progressTotal: 1 })).value.task
   check('existing checklist overrides manual progress', override.progress.passed === 1 && override.progress.total === 2)
 
-  const concurrent = (await h.rpc('upsertTask', { title: 'Concurrent checklist', checks: ['A', 'B', 'A'] })).value.task
+  const concurrent = (await h.tools.get('collab_task_upsert').execute({ title: 'Concurrent checklist', checks: ['A', 'B', 'A'] }, { agent })).task
   const [firstA, itemB, secondA] = concurrent.checks.map((entry) => entry.id)
   check('duplicate labels receive distinct acceptance IDs', [firstA, itemB, secondA].every(Boolean)
     && new Set([firstA, itemB, secondA]).size === 3)
   const reordered = await h.tools.get('collab_task_upsert').execute({
-    taskId: concurrent.id, checks: ['B', 'A', 'A'], doneChecks: ['B'],
-  })
+    taskId: concurrent.id, runId: concurrent.run.id, checks: ['B', 'A', 'A'], doneChecks: ['B'],
+  }, { agent })
   check('agent reordering retains acceptance IDs by label occurrence', reordered.task.checks
     .every((entry, index) => entry.id === [itemB, firstA, secondA][index]))
   const humanEdit = { taskId: concurrent.id, checkId: firstA, ok: true }
@@ -136,10 +162,10 @@ try {
 
   const working = await h.tools.get('collab_task_upsert').execute({
     title: 'Editable', checks: ['Keep', 'Remove'], note: 'Before edit',
-  })
+  }, { agent })
   const [keep, remove] = working.task.checks
   const originalChecks = [keep, remove].map(({ id, label }) => ({ id, label }))
-  await h.tools.get('collab_task_upsert').execute({ taskId: working.task.id, doneChecks: ['Keep'], note: 'Agent note' })
+  await h.tools.get('collab_task_upsert').execute({ taskId: working.task.id, runId: working.task.run.id, doneChecks: ['Keep'], note: 'Agent note' }, { agent })
   const pageEdit = await h.rpc('upsertTask', {
     taskId: working.task.id, title: 'Edited', reviewer: 'Tester',
     checks: [{ id: keep.id, label: 'Keep' }, { id: null, label: 'New' }],
@@ -166,11 +192,11 @@ try {
   check('response revision matches persisted revision', saved.revision === disk.revision && saved.revision > initial.revision)
   h = await host()
   check('revision survives restart', (await h.rpc('state')).value.board.revision === saved.revision)
-  const next = await h.rpc('setTaskStatus', { id: task.id, status: 'done' })
+  const next = await h.rpc('setTaskStatus', { id: task.id, status: 'todo' })
   check('revision increments after restart', next.value.board.revision === saved.revision + 1)
   const writeFile = fs.writeFile
   fs.writeFile = async () => { throw new Error('disk full') }
-  try { check('failed save reports error', !(await h.rpc('setTaskStatus', { id: task.id, status: 'todo' })).ok) }
+  try { check('failed save reports error', !(await h.rpc('setTaskStatus', { id: task.id, status: 'doing' })).ok) }
   finally { fs.writeFile = writeFile }
   check('failed save does not advance cached revision', (await h.rpc('state')).value.board.revision === next.value.board.revision)
   const old = JSON.parse(await fs.readFile(file, 'utf8'))
@@ -187,10 +213,112 @@ try {
   const reloaded = (await h.rpc('state')).value.board.tasks.find((entry) => entry.id === concurrent.id)
   check('legacy acceptance IDs are usable and stable before the next save', typeof legacyCheckId === 'string'
     && legacyCheckId === reloaded.checks[0].id)
-  check('old board receives revision on next save', (await h.rpc('setTaskStatus', { id: task.id, status: 'todo' })).value.board.revision === 1)
+  check('old board receives revision on next save', (await h.rpc('setTaskStatus', { id: task.id, status: 'doing' })).value.board.revision === 1)
   const migrated = JSON.parse(await fs.readFile(file, 'utf8')).tasks.find((entry) => entry.id === concurrent.id)
   check('next save persists the legacy acceptance ID', migrated.checks[0].id === legacyCheckId)
   check('legacy task without progress remains editable', (await h.rpc('upsertTask', { taskId: counted.id, note: 'legacy update' })).value.task.progress.total === 0)
+  const create = async (title, dependsOn) => (await h.rpc('upsertTask', { projectId: project.id, title, dependsOn })).value.task
+  const first = await create('First')
+  const second = await create('Second', first.id)
+  const dispatch = id => h.rpc('dispatchTask', { taskId: id, sessionId: 'worker', requestId: 'chain-' + id })
+  check('cycle rejected', !(await h.rpc('upsertTask', { taskId: first.id, dependsOn: second.id })).ok)
+  check('cross-project link rejected', !(await h.rpc('upsertTask', { taskId: first.id, dependsOn: 'T-078' })).ok)
+  const inboxBefore = inbox.length
+  check('blocked dispatch sends nothing', !(await dispatch(second.id)).ok && inbox.length === inboxBefore)
+  const assigned = (await dispatch(first.id)).value.task
+  check('delivery awaits acknowledgement', assigned.awaitingAck)
+  check('prompt includes run ID', inbox.at(-1).content[0].text.includes(assigned.run.id))
+  const report = args => h.tools.get('collab_task_upsert').execute({ taskId: first.id, runId: assigned.run.id, ...args }, { agent })
+  const ack = (await report({ status: 'doing' })).task
+  check('agent acknowledgement recorded', ack.agentAt && !ack.awaitingAck)
+  const review = (await report({ status: 'done', checks: ['test'], note: 'result-123' })).task
+  check('agent completion requests review', review.status === 'review')
+  const approve = expectedAt => h.rpc('setTaskStatus', { id: first.id, status: 'done', expectedAt })
+  check('incomplete checks prevent approval', !(await approve(review.updatedAt)).ok)
+  const ready = (await report({ doneChecks: ['test'] })).task
+  check('stale approval rejected', !(await approve('stale')).ok)
+  check('approved after checks', (await approve(ready.updatedAt)).ok)
+  check('handoff includes result', (await dispatch(second.id)).ok && inbox.at(-1).content[0].text.includes('result-123'))
+  const memory = { projectId: project.id, expected: '', memory: 'Project memory ABC' }
+  check('project memory saved', (await h.rpc('saveMemory', memory)).ok)
+  check('stale memory update rejected', !(await h.rpc('saveMemory', memory)).ok)
+  const parent = await create('Approval')
+  const child = await create('Automatic', parent.id)
+  const lost = await create('Unavailable', parent.id)
+  const configure = (taskId, autoTarget, reviewTarget) => h.rpc('upsertTask', { taskId, autoTarget, reviewTarget })
+  check('same reviewer rejected', !(await configure(child.id, 'worker', 'worker')).ok)
+  check('human configures automation', (await configure(child.id, 'worker', 'reviewer')).ok)
+  await configure(lost.id, 'closed')
+  const change = (id, status) => h.rpc('setTaskStatus', { id, status })
+  await h.rpc('upsertTask', { taskId: parent.id, note: 'parent verified', checks: ['A'], doneChecks: ['A'] })
+  await change(parent.id, 'doing')
+  await change(parent.id, 'review')
+  const startCount = inbox.length
+  const accepted = await change(parent.id, 'done')
+  const auto = accepted.value.board.tasks.find(t => t.id === child.id)
+  check('scheduled once with memory', auto.awaitingAck && !auto.autoTarget && inbox.at(-1).content[0].text.includes(memory.memory))
+  check('closed target keeps todo and failure', accepted.value.board.tasks.some(t => t.id === lost.id && t.status === 'todo' && t.automation.status === 'failed'))
+  h = await host()
+  await change(parent.id, 'done')
+  check('restart does not repeat dispatch', inbox.length === startCount + 1)
+  const update = (data, sender = agent) => h.tools.get('collab_task_upsert').execute({ taskId: child.id, runId: auto.run.id, ...data }, { agent: sender })
+  const result = await update({ status: 'review', checks: ['B'], doneChecks: ['B'], note: 'works' })
+  const reviewId = result.task.audit.id
+  check('review routed separately', result.task.audit.target === 'reviewer' && inbox.at(-1).content[0].text.includes(reviewId))
+  const evidence = { reviewId, verdict: 'pass', evidence: 'tested' }
+  await assert.rejects(() => update(evidence), /Invalid reviewer/)
+  check('no approval without report', !(await change(child.id, 'done')).ok)
+  const reviewer = { session: { header: { id: 'reviewer', origin: 'user' } } }
+  await update(evidence, reviewer)
+  await update({ note: 'changed result' })
+  check('edited result invalidates review', !(await change(child.id, 'done')).ok)
+  await assert.rejects(() => update(evidence, reviewer), /outdated/)
+  const revised = (await h.rpc('state')).value.board.tasks.find(t => t.id === child.id)
+  const retry = await h.rpc('requestAudit', { taskId: child.id, expectedAt: revised.updatedAt })
+  const newId = retry.value.board.tasks.find(t => t.id === child.id).audit.id
+  await update({ ...evidence, reviewId: newId }, reviewer)
+  check('fresh report permits human approval', (await change(child.id, 'done')).ok)
+
+  // v0.6 execution identity, approval locks and durable history.
+  const guarded = await create('Guarded')
+  const id = guarded.id
+  const taskRpc = data => h.rpc('upsertTask', { taskId: id, ...data })
+  const submit = (runId, data, actor = agent) => h.tools.get('collab_task_upsert')
+    .execute({ taskId: id, runId, ...data }, { agent: actor })
+  check('no direct completion via either RPC', !(await change(id, 'done')).ok && !(await taskRpc({ status: 'done' })).ok)
+  check('cannot skip doing', !(await change(id, 'review')).ok)
+  const firstRun = (await dispatch(id)).value.task.run.id
+  await assert.rejects(() => submit(firstRun, { note: 'foreign' }, reviewer), /Invalid session/)
+  await assert.rejects(() => submit(undefined, { note: 'missing' }), /runId/)
+  await assert.rejects(() => ask({ taskId: id, title: 'late', runId: 'invalid' }), /runId/)
+  check('no foreign updates or questions without a valid execution', true)
+  await change(id, 'todo')
+  await assert.rejects(() => submit(firstRun, { status: 'review' }), /runId/)
+  const secondRun = (await h.rpc('dispatchTask', { taskId: id, sessionId: 'worker', requestId: 'retry-guard' })).value.task.run.id
+  await assert.rejects(() => submit(firstRun, { note: 'late' }), /runId/)
+  check('return and reassignment revoke prior execution', secondRun !== firstRun)
+  await submit(secondRun, { status: 'doing' })
+  await submit(secondRun, { status: 'review' })
+  check('empty approval blocked', !(await change(id, 'done')).ok)
+  const duplicate = (await submit(secondRun, { checks: ['same', 'same'] })).task
+  await assert.rejects(() => submit(secondRun, { doneChecks: ['same'] }), /doneCheckIds/)
+  const one = await submit(secondRun, { doneCheckIds: [duplicate.checks[0].id] })
+  check('only selected duplicate passes', one.task.progress.passed === 1 && !one.task.checks[1].ok)
+  await submit(secondRun, { doneCheckIds: [duplicate.checks[1].id] })
+  check('missing verification note blocks approval', !(await change(id, 'done')).ok)
+  await submit(secondRun, { note: 'verified result' })
+  check('valid submission approved', (await change(id, 'done')).ok)
+  h = await host()
+  await assert.rejects(() => submit(secondRun, { note: 'too late' }), /Reopen/)
+  check('approved edits, checkbox changes and dispatch locked after restart',
+    !(await taskRpc({ note: 'bad' })).ok && !(await h.rpc('toggleCheck', { taskId: id, index: 0 })).ok &&
+    !(await h.rpc('dispatchTask', { taskId: id, sessionId: 'worker', requestId: 'locked' })).ok)
+  await change(id, 'todo')
+  const reopened = (await taskRpc({ note: 'new work' })).value.task
+  const snapshot = reopened.history.find(e => e.type === 'approved').snapshot
+  check('reopening preserves original snapshot and resets checks', snapshot.note === 'verified result' &&
+    snapshot.run.id === secondRun && snapshot.checks.every(c => c.ok) && reopened.progress.passed === 0 &&
+    reopened.history.some(e => e.type === 'reopened') && reopened.history.some(e => e.type === 'ack'))
   console.log(`\n${checks} BOARD RULE CHECKS PASSED`)
 } finally {
   await fs.rm(home, { recursive: true, force: true })

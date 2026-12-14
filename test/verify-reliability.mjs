@@ -56,7 +56,7 @@ try {
   await h.rpc('state')
   const mutations = [
     ['answerDecision', { id: 'D-1', answer: 'answer' }],
-    ['setTaskStatus', { id: 'T-079', status: 'done' }],
+    ['setTaskStatus', { id: 'T-079', status: 'doing' }],
     ['toggleCheck', { taskId: 'T-078', index: 0 }],
     ['createProject', { name: 'should not exist' }],
     ['upsertTask', { title: 'should not exist' }],
@@ -216,7 +216,7 @@ try {
   h = await host()
   const pageAfterLoad = await h.rpc('state')
   check('state omits the internal delivery log', pageAfterLoad.ok && pageAfterLoad.value.board.deliveryRequests === undefined)
-  const savedAfterPrune = await h.rpc('setTaskStatus', { id: 'T-079', status: 'todo' })
+  const savedAfterPrune = await h.rpc('upsertTask', { title: 'Trigger a real write after pruning' })
   const pruned = (await disk()).deliveryRequests
   check('saving prunes expired terminal records', savedAfterPrune.ok
     && pruned.length === 201

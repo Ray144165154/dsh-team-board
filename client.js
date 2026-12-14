@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const ENDPOINT = 'dsh-team-board'
     const POLL_MS = 6000
     const STATUS_TEXT = { todo: 'TODO', doing: 'DOING', done: 'DONE' }
-    const NEXT_STATUS = { todo: 'doing', doing: 'done', done: 'todo' }
+    const NEXT_STATUS = { todo: 'doing', doing: 'review', review: 'done', done: 'todo' }
 
     /* ---------------------------------------------------------------- */
     /* Locale                                                           */
@@ -17,6 +17,48 @@ window.__ModuleLoader__.load({
 
     const zh = {
       $locale: 'zh',
+      'event.history': '活动时间线',
+      'event.run': '执行编号',
+      'event.reopen': '重新打开',
+      'event.missing': '请在编辑任务中填写验证备注，并添加至少一个验收项。',
+      'event.snapshot': '验收快照',
+      'event.created': '创建任务',
+      'event.sent': '派发任务',
+      'event.failed': '投递失败',
+      'event.ack': '确认接单',
+      'event.progress': '更新进度',
+      'event.edited': '编辑任务',
+      'event.doing': '开始执行',
+      'event.review': '提交验收',
+      'event.approved': '验收通过',
+      'event.reopened': '重新打开',
+      'event.todo': '退回待办',
+      'event.checked': '验收项通过',
+      'event.unchecked': '取消勾选',
+      'event.audit': '发起复核',
+      'event.pass': '复核通过',
+      'event.changes': '要求修改',
+      'event.question': '提出问题',
+      'event.answered': '完成决策',
+      'event.message': '传话',
+
+      'flow.autoTarget': '前置验收通过后自动派发（一次）',
+      'flow.reviewTarget': '独立复核会话',
+      'flow.off': '关闭',
+      'flow.request': '请求复核',
+      'flow.pending': '投递结果未知，请先核对会话',
+      'flow.sent': '已发送',
+      'flow.failed': '投递失败',
+      'flow.pass': '复核通过',
+      'flow.changes': '需要修改',
+      'flow.memory': '项目共享记忆',
+      'flow.hint': '保存后随任务和复核请求发送。可导入续文摘要，最多 12000 字。',
+      'flow.export': '导出项目记录给续文',
+      'flow.save': '保存记忆',
+      'flow.reload': '重新载入',
+      'flow.saved': '已保存',
+      'flow.large': '文件过大，请先压缩',
+
       'nav.label': '协作台',
       'page.title': '协作台',
       'summary.projects': '项目',
@@ -43,6 +85,17 @@ window.__ModuleLoader__.load({
       'task.toggle': '切换状态',
       'task.edit': '编辑任务',
       'task.note': '备注',
+      'task.depends': '前置任务 ID',
+      'task.sent': '已投递 · 等待接单',
+      'task.review': '待验收',
+      'task.approve': '验收通过',
+      'task.back': '退回待办',
+      'task.stale': '未更新',
+      'task.waiting': '等待前置任务',
+      'task.min': '分钟',
+      'task.report': '最近回报',
+      'task.ready': '前置已完成 · 可派发',
+
       'task.checks': '验收清单',
       'task.progress': '进度',
       'task.addCheck': '添加验收项',
@@ -126,6 +179,48 @@ window.__ModuleLoader__.load({
 
     const en = {
       $locale: 'en',
+      'event.history': 'Activity',
+      'event.run': 'Run ID',
+      'event.reopen': 'Reopen',
+      'event.missing': 'Add verification notes and at least one check in Edit task.',
+      'event.snapshot': 'Approval snapshot',
+      'event.created': 'Created',
+      'event.sent': 'Dispatched',
+      'event.failed': 'Delivery failed',
+      'event.ack': 'Acknowledged',
+      'event.progress': 'Progress',
+      'event.edited': 'Edited',
+      'event.doing': 'Started',
+      'event.review': 'Submitted',
+      'event.approved': 'Approved',
+      'event.reopened': 'Reopened',
+      'event.todo': 'Returned',
+      'event.checked': 'Checked',
+      'event.unchecked': 'Unchecked',
+      'event.audit': 'Review requested',
+      'event.pass': 'Review passed',
+      'event.changes': 'Changes requested',
+      'event.question': 'Question',
+      'event.answered': 'Answered',
+      'event.message': 'Message',
+
+      'flow.autoTarget': 'Auto-dispatch once after approval',
+      'flow.reviewTarget': 'Independent reviewer',
+      'flow.off': 'Off',
+      'flow.request': 'Request review',
+      'flow.pending': 'Delivery uncertain. Check session first.',
+      'flow.sent': 'Sent',
+      'flow.failed': 'Delivery failed',
+      'flow.pass': 'Passed',
+      'flow.changes': 'Changes requested',
+      'flow.memory': 'Shared project memory',
+      'flow.hint': 'Included in dispatches and reviews. Import a Xuwen summary up to 12,000 characters.',
+      'flow.export': 'Export project for Xuwen',
+      'flow.save': 'Save memory',
+      'flow.reload': 'Reload',
+      'flow.saved': 'Saved',
+      'flow.large': 'File too large. Compress it first.',
+
       'nav.label': 'Collab Board',
       'page.title': 'Collab Board',
       'summary.projects': 'projects',
@@ -152,6 +247,17 @@ window.__ModuleLoader__.load({
       'task.toggle': 'Change status',
       'task.edit': 'Edit task',
       'task.note': 'Note',
+      'task.depends': 'Prerequisite ID',
+      'task.sent': 'Delivered · awaiting reply',
+      'task.review': 'Review',
+      'task.approve': 'Approve',
+      'task.back': 'Return to backlog',
+      'task.stale': 'No update',
+      'task.waiting': 'Waiting for prerequisite',
+      'task.min': 'min',
+      'task.report': 'Last report',
+      'task.ready': 'Ready to dispatch',
+
       'task.checks': 'Acceptance checks',
       'task.progress': 'Progress',
       'task.addCheck': 'Add acceptance check',
@@ -300,6 +406,11 @@ window.__ModuleLoader__.load({
 .tb-taskId { flex: none; color: var(--dsw-alias-label-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .tb-taskTitle { margin: 0; flex: 1 1 120px; min-width: 0; font-size: 14px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
 .tb-status { flex: none; padding: 1px 8px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 999px; color: var(--dsw-alias-label-secondary); background: transparent; font: inherit; font-size: 11px; line-height: 18px; letter-spacing: .3px; cursor: pointer; }
+.tb-history { font-size: 13px; overflow-wrap: anywhere; margin-top: 8px; }
+.tb-history summary { cursor: pointer; }
+.tb-history ol { padding-left: 20px; max-height: 320px; overflow: auto; }
+.tb-history li { margin-bottom: 10px; white-space: pre-wrap; }
+.tb-history time { opacity: .75; }
 .tb-status[data-status="doing"] { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }
 .tb-status[data-status="done"] { border-color: var(--dsw-alias-state-success-primary); color: var(--dsw-alias-state-success-primary); }
 .tb-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
@@ -584,7 +695,60 @@ window.__ModuleLoader__.load({
             }, submitting ? t('decision.submitting') : t('decision.submit'))))
     }
 
-    function TaskEditForm({ task, edit, onChange, onSave, onCancel, t }) {
+    function MemoryPanel({ project, tasks, decisions, call, acceptBoard, t }) {
+      const [draft, setDraft] = React.useState(null)
+      const [message, setMessage] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const edit = value => {
+        setDraft({ value, expected: draft?.expected ?? project.memory ?? '' })
+        setMessage('')
+      }
+      const save = async () => {
+        setBusy(true)
+        try {
+          const result = await call('saveMemory', { projectId: project.id, memory: draft.value, expected: draft.expected })
+          acceptBoard(result.board)
+          setDraft(null)
+          setMessage(t('flow.saved'))
+        } catch (error) { setMessage(error.message) }
+        finally { setBusy(false) }
+      }
+      const download = () => {
+        const lines = ['# ' + project.name, project.goal, project.memory,
+          ...decisions.map(d => '## ' + d.title + '\n' + (d.answer || d.detail || d.status)),
+          ...tasks.map(task => ['## ' + task.id + ' ' + task.title, task.status, task.note,
+            ...(task.checks ?? []).map(c => (c.ok ? '- [x] ' : '- [ ] ') + c.label),
+            task.audit?.evidence].filter(Boolean).join('\n'))]
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(new Blob([lines.filter(Boolean).join('\n\n')], { type: 'text/markdown' }))
+        link.download = project.id + '.md'
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+      }
+      return h('details', { className: 'tb-task' },
+        h('summary', null, t('flow.memory')),
+        h('p', { className: 'tb-hint' }, t('flow.hint')),
+        h('textarea', { className: 'tb-input', rows: 6, maxLength: 12000, disabled: busy,
+          'aria-label': t('flow.memory'), value: draft?.value ?? project.memory ?? '', onChange: e => edit(e.target.value) }),
+        h('input', { type: 'file', accept: '.txt,.md', disabled: busy, onChange: async e => {
+          const file = e.target.files[0]
+          if (!file) return
+          e.target.value = ''
+          setBusy(true)
+          try {
+            const value = file.size <= 48000 ? await file.text() : null
+            if (!value || value.length > 12000) setMessage(t('flow.large'))
+            else edit(value)
+          } catch (error) { setMessage(error.message) }
+          finally { setBusy(false) }
+        } }),
+        h('button', { className: 'tb-primary', disabled: busy || !draft, onClick: save }, t('flow.save')),
+        h('button', { className: 'tb-secondary', disabled: busy, onClick: () => { setDraft(null); setMessage('') } }, t('flow.reload')),
+        h('button', { className: 'tb-secondary', onClick: download }, t('flow.export')),
+        h('p', { role: 'status' }, message))
+    }
+
+    function TaskEditForm({ task, sessions, edit, onChange, onSave, onCancel, t }) {
       const { draft, busy, error } = edit
       const changeCheck = (index, label) => onChange('checks', draft.checks.map((check, i) => i === index ? { ...check, label } : check))
       const field = (key, label, maxLength, multiline = false) => h('label', { className: 'tb-editField', key },
@@ -609,6 +773,13 @@ window.__ModuleLoader__.load({
         field('commander', 'roles.commander', 64),
         field('executor', 'roles.executor', 64),
         field('reviewer', 'roles.reviewer', 64)),
+      field('dependsOn', 'task.depends', 64),
+      ['autoTarget', 'reviewTarget'].map(key => h('label', { className: 'tb-editField', key },
+        h('span', { className: 'tb-label' }, key === 'autoTarget' ? t('flow.autoTarget') : t('flow.reviewTarget')),
+        h('select', { className: 'tb-input', name: key, value: draft[key], disabled: busy, onChange: e => onChange(key, e.target.value) },
+          h('option', { value: '' }, t('flow.off')),
+          draft[key] && !sessions.items.some(item => item.id === draft[key]) ? h('option', { value: draft[key] }, draft[key]) : null,
+          sessions.items.map(item => h('option', { key: item.id, value: item.id }, sessionOptionLabel(item, t)))))),
       field('note', 'task.note', 4000, true),
       h('fieldset', { className: 'tb-editChecks', disabled: busy },
         h('legend', { className: 'tb-label' }, t('task.checks')),
@@ -643,10 +814,51 @@ window.__ModuleLoader__.load({
         h('button', { type: 'button', className: 'tb-secondary', disabled: busy, onClick: onCancel }, t('action.cancel'))))
     }
 
-    function TaskCard({ task, blocked, edit, onOpenEdit, onEditChange, onEditSave, onEditCancel, dispatch, sessions, onCycle, onToggleCheck, busyCheck, onOpenDispatch, onDispatchClose, onDispatchTarget, onDispatchNote, onDispatchSubmit, t }) {
+    function flowStatus(status, t) {
+      return { pending: t('flow.pending'), failed: t('flow.failed'), sent: t('flow.sent'),
+        pass: t('flow.pass'), changes: t('flow.changes') }[status] ?? status
+    }
+
+    function activity(task) {
+      const since = task.agentAt || (task.awaitingAck && task.dispatches?.at(-1)?.at)
+      const minutes = since ? Math.floor((Date.now() - Date.parse(since)) / 60000) : 0
+      return { minutes, stale: task.status === 'doing' && minutes >= 15 }
+    }
+
+    function TaskHistory({ task, t }) {
+      const events = task.history ?? []
+      if (!events.length) return null
+      return h('details', { className: 'tb-history' },
+        h('summary', null, t('event.history') + ' · ' + events.length),
+        h('ol', null, events.slice().reverse().map((event, i) => {
+          const snapshot = event.snapshot
+          return h('li', { key: events.length - i },
+            h('time', { dateTime: event.at }, new Date(event.at).toLocaleString()),
+            h('strong', null, ' · ' + t(`event.${event.type}`)),
+            event.runId ? h('code', { title: event.runId }, ' · ' + event.runId.slice(0, 8)) : null,
+            event.detail ? h('div', null, event.detail) : null,
+            snapshot ? h('details', null,
+              h('summary', null, t('event.snapshot') + ' · ' + snapshot.title),
+              h('div', null, snapshot.note),
+              snapshot.checks.map(c => h('div', { key: c.id }, '✓ ' + c.label)),
+              snapshot.audit ? h('div', null, snapshot.audit.target + ' · ' + snapshot.audit.evidence) : null,
+              snapshot.run ? h('code', null, snapshot.run.sessionId + ' · ' + snapshot.run.id) : null) : null)
+        })))
+    }
+
+    function TaskCard({ task, onAudit, waiting, blocked, edit, onOpenEdit, onEditChange, onEditSave, onEditCancel, dispatch, sessions, onCycle, onToggleCheck, busyCheck, onOpenDispatch, onDispatchClose, onDispatchTarget, onDispatchNote, onDispatchSubmit, t }) {
       const checks = Array.isArray(task.checks) ? task.checks : []
       const progress = task.progress ?? { passed: 0, total: 0 }
+      const locked = task.status === 'done'
+      const missing = !checks.length || !task.note?.trim()
+      const { minutes, stale } = activity(task)
+      const label = locked ? 'DONE · ' + t('event.reopen') : task.status === 'review' ? t('task.review') : task.awaitingAck && task.status === 'doing' ? t('task.sent') : STATUS_TEXT[task.status]
       const meta = [
+        [t('event.run'), task.run?.id?.slice(0, 8)],
+        [t('flow.autoTarget'), task.autoTarget],
+        [t('flow.reviewTarget'), task.reviewTarget],
+        [t('task.depends'), task.dependsOn],
+        [t('task.report'), task.agentAt ? new Date(task.agentAt).toLocaleString() : ''],
         [t('roles.commander'), task.commander],
         [t('roles.executor'), task.executor],
         [t('roles.reviewer'), task.reviewer],
@@ -666,11 +878,16 @@ window.__ModuleLoader__.load({
             className: 'tb-status',
             'data-status': task.status,
             title: t('task.toggle'),
-            'aria-label': `${t('task.toggle')} · ${STATUS_TEXT[task.status] ?? String(task.status ?? 'TODO')}`,
+            disabled: task.status === 'review' || (!locked && waiting) || task.awaitingAck === true,
+            'aria-label': `${t('task.toggle')} · ${label ?? 'TODO'}`,
             onClick: () => onCycle(task),
-          }, STATUS_TEXT[task.status] ?? String(task.status ?? 'TODO')),
+          }, label ?? 'TODO'),
+          task.status === 'review' ? h('button', { type: 'button', className: 'tb-primary', disabled: waiting || blocked || missing || checks.some(c => !c.ok) || progress.passed < progress.total || Boolean(task.reviewTarget && task.audit?.status !== 'pass'), onClick: () => onCycle(task) }, t('task.approve')) : null,
+          task.status === 'review' || task.status === 'doing' ? h('button', { type: 'button', className: 'tb-secondary', onClick: () => onCycle(task, 'todo') }, t('task.back')) : null,
+          stale ? h('span', { className: 'tb-blocked' }, t('task.stale') + ' · ' + minutes + ' ' + t('task.min')) : null,
+          waiting ? h('span', { className: 'tb-blocked' }, t('task.waiting')) : task.dependsOn && task.status === 'todo' ? h('span', { className: 'tb-label' }, t('task.ready')) : null,
           blocked ? h('span', { className: 'tb-blocked', title: t('task.blockedTitle') }, t('task.blocked')) : null,
-          edit ? null : h('button', {
+          locked || edit ? null : h('button', {
             type: 'button',
             className: 'tb-secondary',
             'aria-label': `${t('task.edit')} · ${task.id}`,
@@ -681,7 +898,7 @@ window.__ModuleLoader__.load({
             className: 'tb-go',
             title: t('task.goTitle'),
             'aria-label': `${t('task.goTitle')} · ${task.id}`,
-            disabled: dispatch !== null && dispatch !== undefined && dispatch.busy === true,
+            disabled: locked || task.status === 'review' || waiting || dispatch !== null && dispatch !== undefined && dispatch.busy === true,
             onClick: () => onOpenDispatch(task),
           }, t('task.go'))),
         meta.length === 0 ? null : h('div', { className: 'tb-meta' },
@@ -703,14 +920,21 @@ window.__ModuleLoader__.load({
               className: 'tb-check',
               'aria-pressed': check.ok === true ? 'true' : 'false',
               'aria-busy': busyCheck === busyKey ? 'true' : 'false',
-              disabled: busyCheck === busyKey || typeof check.id !== 'string',
+              disabled: locked || busyCheck === busyKey || typeof check.id !== 'string',
               onClick: () => onToggleCheck(task.id, check.id, check.ok !== true),
             },
             h('span', { className: 'tb-checkMark', 'aria-hidden': true }, check.ok === true ? '●' : '○'),
             h('span', { className: 'tb-checkLabel' }, check.label)))
           })),
         typeof task.note === 'string' && task.note !== '' ? h('p', { className: 'tb-note' }, task.note) : null,
+        task.status === 'review' && missing ? h('p', { className: 'tb-hint' }, t('event.missing')) : null,
+        h(TaskHistory, { task, t }),
+        task.automation && task.automation.status !== 'sent' ? h('p', { role: 'alert' }, t('flow.autoTarget') + ' · ' + flowStatus(task.automation.status, t) + ' ' + (task.automation.error ?? '')) : null,
+        task.audit ? h('p', { className: 'tb-note' }, t('flow.reviewTarget') + ' · ' + flowStatus(task.audit.status, t) + ' ' + (task.audit.evidence || task.audit.error || '')) : null,
+        task.status === 'review' && task.reviewTarget && (!task.audit || task.audit.status === 'failed')
+          ? h('button', { className: 'tb-secondary', onClick: () => onAudit(task) }, t('flow.request')) : null,
         edit ? h(TaskEditForm, {
+          sessions,
           task,
           edit,
           onChange: (key, value) => onEditChange(task.id, key, value),
@@ -911,11 +1135,10 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const cycleStatus = async (task) => {
-        const status = NEXT_STATUS[task.status] ?? 'todo'
+      const cycleStatus = async (task, status = NEXT_STATUS[task.status] ?? 'todo') => {
         setNotice(null)
         try {
-          const value = await call('setTaskStatus', { id: task.id, status })
+          const value = await call('setTaskStatus', { id: task.id, status, expectedAt: task.updatedAt })
           if (!live.current) return
           acceptBoard(value?.board ?? null)
         } catch (error) {
@@ -1033,6 +1256,9 @@ window.__ModuleLoader__.load({
           commander: task.commander ?? '',
           executor: task.executor ?? '',
           reviewer: task.reviewer ?? '',
+          autoTarget: task.autoTarget ?? '',
+          reviewTarget: task.reviewTarget ?? '',
+          dependsOn: task.dependsOn ?? '',
           note: task.note ?? '',
           checks: (task.checks ?? []).map(({ id, label }) => ({ id, label })),
         }
@@ -1237,21 +1463,30 @@ window.__ModuleLoader__.load({
       const blockedCount = tasks.filter((entry) => blockedTaskIds.has(entry.id)).length
       const query = taskFilter.query.trim().toLowerCase()
       const filterActive = query !== '' || taskFilter.status !== 'all'
+      const completed = new Set(projectTasks.filter(task => task.status === 'done').map(task => task.id))
+      const waiting = task => Boolean(task.dependsOn && !completed.has(task.dependsOn))
+      const priority = task => {
+        if (blockedTaskIds.has(task.id)) return 0
+        if (activity(task).stale || ['pending', 'failed'].includes(task.automation?.status)) return 1
+        if (task.status === 'review') return 2
+        if (task.status === 'done') return 5
+        return waiting(task) ? 4 : 3
+      }
       const matchesFilter = (task) => {
+        const state = task.awaitingAck && task.status === 'doing' ? 'sent' : task.status
+        if (taskFilter.status === 'stale' && !activity(task).stale) return false
         if (taskFilter.status === 'blocked' && !blockedTaskIds.has(task.id)) return false
-        if (taskFilter.status !== 'all' && taskFilter.status !== 'blocked' && task.status !== taskFilter.status) return false
+        if (taskFilter.status !== 'all' && taskFilter.status !== 'blocked' && taskFilter.status !== 'stale' && state !== taskFilter.status) return false
         if (query === '') return true
         const labels = Array.isArray(task.checks) ? task.checks.map((check) => check.label) : []
         return [task.id, task.title, task.note, ...labels]
           .filter((value) => typeof value === 'string')
           .join('\n').toLowerCase().includes(query)
       }
-      // Only lift blocked tasks; keep the stored order stable so cards do not
-      // jump around every time a status changes.
-      const visibleTasks = projectTasks
-        .filter(matchesFilter)
-        .sort((left, right) => Number(blockedTaskIds.has(right.id)) - Number(blockedTaskIds.has(left.id)))
+      const visibleTasks = projectTasks.filter(matchesFilter).sort((a, b) => priority(a) - priority(b))
       const summary = [
+        t('task.review') + ' ' + projectTasks.filter(task => task.status === 'review').length,
+        t('task.stale') + ' ' + projectTasks.filter(task => activity(task).stale).length,
         `${t('summary.projects')} ${projects.length}`,
         `${t('summary.active')} ${activeProjects.length}`,
         `${t('summary.decisions')} ${openDecisions.length}`,
@@ -1347,6 +1582,7 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'tb-label' }, t('section.currentTask')),
                 h('span', { className: 'tb-mono' }, project.currentTask))
               : null),
+          project === null ? null : h(MemoryPanel, { key: project.id, project, tasks: projectTasks, decisions: projectDecisions, call, acceptBoard, t }),
           project === null ? null : h(QuickTaskForm, {
             draft: quickDraft, sessions: sessionsState, busy: quickBusy,
             onTitle: (title) => setQuickDrafts((previous) => ({ ...previous, [project.id]: { ...quickDraft, title } })),
@@ -1403,7 +1639,10 @@ window.__ModuleLoader__.load({
                 ['all', t('filter.all')],
                 ['blocked', t('filter.blocked')],
                 ['todo', t('filter.todo')],
+                ['sent', t('task.sent')],
                 ['doing', t('filter.doing')],
+                ['review', t('task.review')],
+                ['stale', t('task.stale')],
                 ['done', t('filter.done')],
               ].map(([value, label]) => h('option', { key: value, value }, label))),
               filterActive ? h('button', {
@@ -1447,6 +1686,13 @@ window.__ModuleLoader__.load({
               : visibleTasks.map((task) => h(TaskCard, {
                 key: task.id,
                 task,
+                onAudit: async entry => {
+                  try {
+                    const result = await call('requestAudit', { taskId: entry.id, expectedAt: entry.updatedAt })
+                    acceptBoard(result.board)
+                  } catch (error) { setNotice({ tone: 'error', message: error.message }) }
+                },
+                waiting: waiting(task),
                 blocked: blockedTaskIds.has(task.id),
                 edit: taskEdits[task.id],
                 onOpenEdit: openTaskEdit,
@@ -1455,7 +1701,7 @@ window.__ModuleLoader__.load({
                 onEditCancel: closeTaskEdit,
                 dispatch: dispatchForTask(task),
                 sessions: sessionsState,
-                onCycle: (entry) => { void cycleStatus(entry) },
+                onCycle: (entry, status) => { void cycleStatus(entry, status) },
                 onToggleCheck: (taskId, checkId, ok) => { void toggleCheck(taskId, checkId, ok) },
                 busyCheck: checkBusy,
                 onOpenDispatch: openDispatch,

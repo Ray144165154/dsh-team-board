@@ -372,13 +372,54 @@ assert.equal(quickPanel().draft.title, 'P2 draft', 'other project draft survives
 assert.equal(quickPanel().draft.targetLost, true, 'unavailable recipient is cleared in the other project too')
 console.log('  ok   quick entry: combined submission, double click, retry ID, warning and successful reset')
 console.log('  ok   project recipients: reload, GO defaults, isolated drafts and explicit reselection after session removal')
+const approvedTask = { ...board.tasks[0], status: 'done', checks: [{ id: 'c', label: 'A', ok: true }],
+  history: [{ type: 'approved', at: new Date().toISOString(), snapshot: { title: 'Task', note: 'snapshot result', checks: [] } }] }
+const lockedPage = page(() => { throw new Error('unexpected RPC') }, undefined, { ...board, tasks: [approvedTask] })
+assert.equal(lockedPage('TaskCard', 'tb-check').disabled, true)
+assert.equal(lockedPage('TaskCard', 'tb-go').disabled, true)
+assert.equal(lockedPage('TaskCard', node => node.props?.['aria-label'] === 'task.edit · T-1'), undefined)
+assert.ok(lockedPage('TaskCard', 'TaskHistory', node => node.children?.includes('snapshot result')))
+assert.equal(lockedPage('TaskCard', 'tb-status').disabled, false)
+console.log('  ok   locked card disables changes, renders approval snapshot and permits reopening')
+
+const workflowCalls = []
+const workflow = page(async (method, payload) => {
+  workflowCalls.push({ method, payload })
+  return { board }
+})
+const panelField = selector => workflow('MemoryPanel', selector)
+const upload = panelField(node => node.props?.type === 'file')
+await upload.onChange({ target: { files: [{ size: 30, text: async () => '# Xuwen summary' }] } })
+panelField('tb-primary').onClick()
+await flush()
+assert.equal(workflowCalls[0].method, 'saveMemory')
+assert.equal(workflowCalls[0].payload.memory, '# Xuwen summary')
+assert.equal(workflowCalls[0].payload.projectId, 'P-1')
+workflow('TaskCard').onOpenEdit(board.tasks[0])
+for (const [key, value] of [['autoTarget', 'worker'], ['reviewTarget', 'reviewer']]) {
+  workflow('TaskCard', 'TaskEditForm', node => node.props?.name === key).onChange({ target: { value } })
+}
+workflow('TaskCard').onEditChange('T-1', 'dependsOn', 'T-2')
+workflow('TaskCard').onEditSave(board.tasks[0])
+await flush()
+assert.equal(workflowCalls[1].payload.autoTarget, 'worker')
+assert.equal(workflowCalls[1].payload.reviewTarget, 'reviewer')
+assert.equal(workflowCalls[1].payload.dependsOn, 'T-2')
+await workflow('TaskCard').onAudit({ id: 'T-1', updatedAt: 'stamp' })
+assert.equal(workflowCalls[2].method, 'requestAudit')
+assert.equal(workflowCalls[2].payload.expectedAt, 'stamp')
+console.log('  ok   project memory import, scheduling, reviewer selection and review request')
+
 // Blocked derivation and task filtering
 const filterBoard = {
   projects: [{ id: 'P-1', name: 'Test', status: 'active', goal: '' }],
   decisions: [{ id: 'D-1', projectId: 'P-1', taskId: 'T-1', title: 'Q', status: 'open' }],
   tasks: [
     { id: 'T-1', projectId: 'P-1', title: 'Blocked task', status: 'todo', checks: [] },
-    { id: 'T-2', projectId: 'P-1', title: 'Free task', status: 'todo', checks: [] },
+    { id: 'T-2', projectId: 'P-1', title: 'Free task', status: 'todo', dependsOn: 'T-1', checks: [] },
+    { id: 'T-3', projectId: 'P-1', title: 'Review', status: 'review' },
+    { id: 'T-4', projectId: 'P-1', title: 'Sent', status: 'doing', awaitingAck: true, dispatches: [{ at: new Date().toISOString() }] },
+    { id: 'T-5', projectId: 'P-1', title: 'Late', status: 'doing', agentAt: new Date(Date.now() - 16 * 60000).toISOString() },
   ],
   revision: 1,
 }
@@ -388,10 +429,15 @@ assert.equal(filterPage('TaskCard').task.id, 'T-1', 'blocked tasks are listed fi
 const searchInput = () => filterPage(node => node.type === 'input' && node.props?.['aria-label'] === 'filter.search')
 searchInput().onChange({ target: { value: 'free' } })
 assert.equal(filterPage('TaskCard').task.id, 'T-2', 'search narrows the task list')
+assert.equal(filterPage('TaskCard').waiting, true)
 searchInput().onChange({ target: { value: 'nothing' } })
 assert.equal(filterPage('TaskCard'), undefined, 'search with no match hides every card')
 searchInput().onChange({ target: { value: '' } })
 const statusSelect = () => filterPage(node => node.type === 'select' && node.props?.['aria-label'] === 'filter.status')
+for (const [value, id] of Object.entries({ review: 'T-3', sent: 'T-4', stale: 'T-5', doing: 'T-5' })) {
+  statusSelect().onChange({ target: { value } })
+  assert.equal(filterPage('TaskCard').task.id, id)
+}
 statusSelect().onChange({ target: { value: 'blocked' } })
 assert.equal(filterPage('TaskCard').task.id, 'T-1', 'status filter keeps only blocked tasks')
 statusSelect().onChange({ target: { value: 'done' } })

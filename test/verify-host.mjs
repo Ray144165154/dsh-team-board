@@ -83,6 +83,34 @@ function check(label, condition, detail) {
   }
 }
 
+/**
+ * DSH 0.3 snapshots every tool result as lossless JSON. An object property
+ * whose value is undefined rejects the entire result, even though JSON.stringify
+ * would silently drop it. Keep the tool boundary strict in this harness too.
+ */
+function losslessFailure(value, at = 'value', seen = new Set()) {
+  if (value === undefined) return `${at} is undefined`
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && !Object.is(value, -0) ? null : `${at} is not a lossless number`
+  }
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return null
+  if (typeof value !== 'object') return `${at} is ${typeof value}`
+  if (seen.has(value)) return `${at} is circular`
+  if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype) return `${at} is not a plain object`
+  seen.add(value)
+  for (const key of Object.keys(value)) {
+    const failure = losslessFailure(value[key], `${at}.${key}`, seen)
+    if (failure !== null) return failure
+  }
+  seen.delete(value)
+  return null
+}
+
+function checkLossless(label, value) {
+  const failure = losslessFailure(value)
+  check(label, failure === null, failure ?? undefined)
+}
+
 let requestSequence = 0
 async function rpc(method, payload, options = {}) {
   if (method === 'dispatchTask' || method === 'sendMessage') {
@@ -135,6 +163,8 @@ check('re-answer rejected', again.json?.result?.ok === false && /already answere
 const blank = await rpc('answerDecision', { id: 'D-2', answer: '   ' })
 check('blank answer rejected', blank.json?.result?.ok === false, blank.json)
 
+await rpc('upsertTask', { taskId: 'T-078', note: 'verified', checks: ['A'], doneChecks: ['A'] })
+await rpc('setTaskStatus', { id: 'T-078', status: 'review' })
 const status = await rpc('setTaskStatus', { id: 'T-078', status: 'done' })
 check('setTaskStatus -> done', status.json?.result?.value?.board?.tasks?.find((task) => task.id === 'T-078')?.status === 'done', status.json)
 
@@ -156,30 +186,35 @@ const created = await tools.get('collab_task_upsert').execute({
   title: '临时验收任务',
   checks: ['检查 A', '检查 B'],
   progressTotal: 2,
-}, { signal: new AbortController().signal })
+}, { agent: agents.get('session-alpha'), signal: new AbortController().signal })
 check('tool creates T-080', created.task.id === 'T-080' && created.task.status === 'todo', created.task)
+checkLossless('task upsert tool result is lossless JSON', created)
 
 const updated = await tools.get('collab_task_upsert').execute({
-  taskId: 'T-080',
+  taskId: 'T-080', runId: created.task.run.id,
   status: 'doing',
   doneChecks: ['检查 A'],
-}, { signal: new AbortController().signal })
+}, { agent: agents.get('session-alpha'), signal: new AbortController().signal })
 check('tool keeps check done by label', updated.task.checks[0].ok === true && updated.task.checks[1].ok === false, updated.task.checks)
 check('tool recomputes progress from doneChecks', updated.task.progress.passed === 1 && updated.task.progress.total === 2, updated.task.progress)
+checkLossless('task update tool result is lossless JSON', updated)
 
 const askedTool = await tools.get('collab_decision_ask').execute({ title: '临时拍板', detail: '**加粗**测试' }, { signal: new AbortController().signal })
 check('tool asks a decision -> D-5', askedTool.decision.id === 'D-5' && askedTool.decision.status === 'open', askedTool.decision)
+checkLossless('decision tool result is lossless JSON', askedTool)
 
-const blockedAsk = await tools.get('collab_decision_ask').execute({ taskId: 'T-080', projectId: 'P-1', title: '阻塞测试' }, { signal: new AbortController().signal })
+const blockedAsk = await tools.get('collab_decision_ask').execute({ taskId: 'T-080', runId: created.task.run.id, projectId: 'P-1', title: '阻塞测试' }, { agent: agents.get('session-alpha'), signal: new AbortController().signal })
 check('tool asks a decision with a task', blockedAsk.decision.id === 'D-6' && blockedAsk.decision.taskId === 'T-080', blockedAsk.decision)
 
 const readBack = await readTool.execute({}, { signal: new AbortController().signal })
 check('read tool sees the new task', readBack.tasks.some((task) => task.id === 'T-080'), readBack.tasks.map((task) => task.id))
 check('read tool shows the answer', readBack.decisions.find((entry) => entry.id === 'D-1')?.answer === '分析完成后自动数')
+checkLossless('whole-board read is lossless JSON', readBack)
 
 const projectOnly = await readTool.execute({ projectId: 'P-1' }, { signal: new AbortController().signal })
 const blockedTask = projectOnly.tasks.find((task) => task.id === 'T-080')
 check('project read shape', projectOnly.project?.id === 'P-1' && projectOnly.tasks.length === 2, projectOnly.tasks.map((task) => task.id))
+checkLossless('compact project read is lossless JSON', projectOnly)
 check('compact read omits done tasks', !projectOnly.tasks.some((task) => task.status === 'done'), projectOnly.tasks.map((task) => task.status))
 check('compact read reports counts', projectOnly.counts?.tasks === 3 && projectOnly.counts?.done === 1 && projectOnly.counts?.blocked === 1, projectOnly.counts)
 check('blocked task is flagged for agents', blockedTask?.blocked === true, blockedTask?.blocked)
@@ -188,6 +223,7 @@ const fullRead = await readTool.execute({ projectId: 'P-1', includeDone: true, f
 check('full read restores done tasks and complete records', fullRead.tasks.length === 3
   && fullRead.tasks.some((task) => task.status === 'done')
   && typeof fullRead.tasks.find((task) => task.id === 'T-078')?.createdAt === 'string', fullRead.tasks.map((task) => task.id))
+checkLossless('full read is lossless JSON', fullRead)
 
 const missingProject = await readTool.execute({ projectId: 'P-9' }, { signal: new AbortController().signal }).then(
   () => 'resolved',
@@ -246,7 +282,7 @@ agents.get('session-beta').status = 'idle'
 // A decision asked from a live session remembers who asked, and the human's
 // answer is pushed back into that same session automatically.
 const askedFromSession = await tools.get('collab_decision_ask').execute({
-  title: '来自执行会话的问题',
+  title: '来自执行会话的问题', runId: steered.json.result.value.task.run.id,
   detail: '选 A 还是 B',
 }, { agent: agents.get('session-beta'), signal: new AbortController().signal })
 check('decision tool records the asking session', askedFromSession.decision.sourceSessionId === 'session-beta'
@@ -264,7 +300,7 @@ check('deliverDecision rejects an already delivered answer', duplicateDelivery.j
 // A plain subagent cannot receive the relay after its turn ends, so its
 // question must route to the top-level parent session instead.
 const askedFromWorker = await tools.get('collab_decision_ask').execute({
-  title: '子代理的问题',
+  title: '子代理的问题', runId: dispatchedTask.run.id,
   detail: '往上抛',
 }, { agent: workerAgent, signal: new AbortController().signal })
 check('subagent decision routes to the root session', askedFromWorker.decision.sourceSessionId === 'session-alpha'
@@ -277,7 +313,7 @@ check('subagent answer is delivered to the root session', workerDelivery?.status
 
 // Delivery failure never blocks saving the answer; a later retry can deliver.
 const askedForRetry = await tools.get('collab_decision_ask').execute({
-  title: '掉线后重发',
+  title: '掉线后重发', runId: steered.json.result.value.task.run.id,
   detail: '选 C 吗',
 }, { agent: agents.get('session-beta'), signal: new AbortController().signal })
 const retryAgent = agents.get('session-beta')
@@ -298,6 +334,7 @@ check('deliverDecision retries the relay', retried.json?.result?.ok === true
   && deliveries.at(-1)?.message?.content?.[0]?.text?.includes('选 C'), retried.json)
 
 // --- toggleCheck RPC --------------------------------------------------------
+await rpc('toggleCheck', { taskId: 'T-080', index: 0, ok: true })
 const flip0 = await rpc('toggleCheck', { taskId: 'T-080', index: 0 })
 const t1 = flip0.json?.result?.value?.board?.tasks?.find((task) => task.id === 'T-080')
 check('toggleCheck flips a check off', flip0.json?.result?.ok === true && t1?.checks?.[0]?.ok === false, t1?.checks)
@@ -348,8 +385,8 @@ const quickTask = quick.json?.result?.value?.task
 check('quick dispatch creates a doing task in the selected project', quick.json?.result?.ok === true
   && quickTask?.projectId === 'P-2' && quickTask?.status === 'doing' && quickTask?.title === '一句话任务', quick.json)
 const quickBody = deliveries.at(-1)?.message?.content?.[0]?.text ?? ''
-check('quick dispatch asks the agent to maintain progress and record evidence', quickBody.includes('接单后')
-  && quickBody.includes('doneChecks') && quickBody.includes('status 为 done') && quickBody.includes('验证证据'), quickBody)
+check('quick dispatch asks the agent to maintain progress and record evidence', quickBody.includes('status 为 doing')
+  && quickBody.includes('doneChecks') && quickBody.includes('status 为 review') && quickBody.includes('验证证据'), quickBody)
 const duplicateQuick = await rpc('createAndDispatch', quickPayload)
 check('quick dispatch reuses the saved task and sends once', duplicateQuick.json?.result?.value?.task?.id === quickTask?.id
   && deliveries.length === quickBefore + 1)

@@ -10,12 +10,20 @@
 
 [安装使用](#安装使用) · [工具与接口](docs/reference.md) · [真机验证](docs/verification-2026-11-11.md) · [更新日志](CHANGELOG.md)
 
+## 0.6 升级说明
+
+更新后重启 DSH 并刷新页面。旧看板保留，历史事件从本版开始记录，不补造旧记录。升级前已派发的任务没有执行编号，请先确认原会话已停止，再重新派发。退回待办只撤销看板写入资格，不会终止会话中的实际工作。
+
+每次成功派发生成一个新的执行编号。更新任务或提问时，执行会话须使用派发消息中的 `runId`。退回后旧编号失效。已接单的任务可以退回待办，重新派发会替换执行资格。
+
+验收至少需要一项通过的检查和非空验证备注，所有检查都要通过。备注由人或 Agent 提供，仍需核对证据。点击「活动时间线」可查看派发、接单、进度、决策、复核和验收快照。已完成卡片锁定，点击「DONE · 重新打开」会保留快照、清除勾选并退回待办。时间线和历史备注保存在本地看板文件中。
+
 ## 你可以用它做什么
 
 | 你想做的事 | 协作台怎么帮忙 |
 | --- | --- |
 | 把任务交给某个 agent | 在顶部写一句话，点 **创建并派发**；同一项目会沿用上次成功派发的会话 |
-| 看清任务进度 | 卡片显示 TODO / DOING / DONE、验收清单和通过数；人可以勾选，agent 也能通过工具更新 |
+| 看清任务进度 | 卡片显示 待办、已投递、执行中、待验收和完成状态、验收清单和通过数；人可以勾选，agent 也能通过工具更新 |
 | 任务多了怎么找 | 按状态筛选、搜索标题 / ID / 验收项；等待拍板而阻塞的任务会标出来，并排在最前 |
 | 修正任务信息 | 点击「编辑任务」修改标题、分工、备注和验收清单 |
 | 处理 agent 的疑问 | agent 发出一张「待拍板」卡，你在页面回答，答案自动发回提问会话并留档 |
@@ -23,17 +31,17 @@
 | 同时管理几件事 | 新建、切换项目，按项目查看目标、任务和决策；任务相关问题可以关联任务 ID |
 | 让新会话接手 | agent 先读取看板，了解任务分工、验收项和已记录的决定 |
 
-任务数据包含「指挥、执行、验收」三个角色字段，用来记录分工；它们不会自动创建 agent、限制工具权限或检查代码是否真的通过验收。
+任务数据包含「指挥、执行、验收」三个角色字段，用来记录分工；它们不会自动创建 agent 或限制工具权限。自动派发和独立复核需要在「编辑任务」中另选会话。
 
 ## 一次协作怎么进行
 
 以“给学习网站增加深色模式”为例：
 
 1. **一句话交代。** 在 DSH 打开执行会话，在协作台顶部输入“给学习网站增加深色模式”。首次选择目标会话，点「创建并派发」，同时完成建卡和投递。以后同一项目沿用上次成功派发的会话。
-2. **由 agent 维护进度。** 派发指令要求 agent 补充验收项、更新阶段结果和阻塞原因，验证完成后再标记 DONE；你无需先填写分工和清单。仅需登记待办时，仍可用下方的「新建任务」，之后再点 GO 派发。
+2. **由 agent 维护进度。** 派发指令要求 agent 补充验收项、更新阶段结果和阻塞原因，验证完成后提交待验收；你无需先填写分工和清单。仅需登记待办时，仍可用下方的「新建任务」，之后再点 GO 派发。
 3. **等待拍板。** 执行 agent 遇到“默认跟随系统，还是让用户手动切换”的问题，用工具发出决策卡。
 4. **给出答案。** 你在协作台填写决定，答案会自动投回提问会话，agent 据此继续。
-5. **确认结果。** agent 报告通过的验收项，你查看结果、补充传话或调整任务状态。
+5. **确认结果。** agent 报告通过的验收项，你查看结果，点击「验收通过」或「退回待办」。未通过的清单项和待拍板问题会阻止验收。
 
 ```mermaid
 sequenceDiagram
@@ -52,11 +60,30 @@ sequenceDiagram
 
 进度更新依赖 agent 按派发指令调用工具；插件不会从聊天内容自动推断完成情况。目标会话失效后会保留任务描述并要求重新选择，不会换到其他会话。创建并派发失败时可直接重试：同一请求沿用原任务；投递结果不确定时会提示先核对会话。
 
+### 跟进与交接
+
+派发后显示「已投递 · 等待接单」，Agent 通过工具回报后显示 DOING。距派发或最近一次 Agent 回报超过 15 分钟的进行中任务会提示「未更新」。这只是提醒，长任务可能仍在运行。手动编辑不重置计时。退回待办不会停止原会话。
+
+在「编辑任务」填写同项目的一个前置任务 ID（如 T-081），留空解除依赖。前置任务完成后，后续卡片提示可派发。手动点 GO 时会把前置任务标题和备注一起发给所选会话，派发前请检查备注内容。
+
+### 自动派发与独立复核
+
+1. 先创建前置任务 A 和待办 B。在 B 的「编辑任务」中填入 A 的 ID，选择「前置验收通过后自动派发」的目标会话，保存。默认关闭。
+2. 在 A 的待验收卡片点「验收通过」。系统会向指定会话派发 B 一次。B 有待拍板问题时会跳过，问题解决后请手动 GO。已验收的前置任务不会补触发派发。
+3. 如需交叉检查，在 B 上选择另一个「独立复核会话」。B 进入待验收时，复核会话收到任务结果和检查清单，使用工具回报结论和依据。复核意见来自模型，插件本身不会运行测试。复核通过后仍需你点「验收通过」。
+4. 需要修改时退回待办，改好后重新派发。修改待验收结果或验收项会使旧报告失效，可点「请求复核」。投递失败可手动重试，结果未知时请先查目标会话，避免重复执行。
+
+### 与续文交换项目记忆
+
+展开「项目共享记忆」，导出当前项目的 Markdown 记录，在续文中导入并压缩。将续文输出的 Markdown 或纯文本导回面板，核对后保存（最多 12000 字）。也可以直接编辑。导出不包含完整聊天历史。
+
+协作台不会自动调用续文 API。使用续文压缩时，续文会把输入发送给配置的模型服务。保存的共享记忆会附到本项目后续的派发及复核消息中，请先去除密钥和不宜分享的内容。
+
 ## 安装使用
 
-需要先安装 **DeepSeek Harness（DSH）Desktop**。本插件已在 DSH **0.2.2-rc.1** 上验证，其他版本的宿主接口兼容性尚未确认。
+需要先安装 **DeepSeek Harness（DSH）Desktop**。本版本在 **DSH 0.3.0-rc.1**（macOS）上验证，清单以 `engines.dsh: "^0.3.0-rc.1"` 声明兼容范围；0.2.2 系列的验证属于旧版本记录，不在本版本的支持范围内。
 
-本次的一句话创建、派发、刷新恢复和进度展示另在 **0.2.2-rc.5 Web** 临时实例中验证通过；未覆盖该版本的完整 Desktop 流程，见[本次验证记录](docs/verification-2026-12-01.md)。
+本次在 **0.3.0-rc.1 Desktop** 上验证了插件行加载、看板页面和工具读取，见[本次验证记录](docs/verification-2026-12-14.md)。旧版本的一句话创建、派发、刷新恢复和进度展示另在 **0.2.2-rc.5 Web** 临时实例中验证通过，见[历史验证记录](docs/verification-2026-12-01.md)。
 
 ### 1. 下载项目
 
@@ -89,11 +116,11 @@ Windows 路径示例为 `C:\Users\你的用户名\Projects\dsh-team-board`。安
 
 | 平台 | 当前证据 | 尚未覆盖 |
 | --- | --- | --- |
-| macOS | 自动化检查通过；DSH 0.2.2-rc.1 真机跑通看板读取、多项目派发、决策归属、拍板回投和传话 | 其他 DSH 版本 |
+| macOS | 自动化检查通过；DSH 0.3.0-rc.1 真机验证插件行、看板页面和模型工具读取 | 其他 DSH 版本；完整多会话真机流程 |
 | Windows | 三平台 CI 中的 Windows 检查通过；实现未使用 macOS 专属接口 | DSH 真机界面和完整投递流程 |
 | Linux | 三平台 CI 中的 Linux 检查通过；实现未使用 macOS 专属接口 | DSH 真机界面和完整投递流程 |
 
-Windows / Linux 在实现上具备跨平台基础，但模拟测试通过不能代替宿主真机验证。macOS 的具体检查过程见[真机验证记录](docs/verification-2026-11-11.md)。
+Windows / Linux 在实现上具备跨平台基础，但模拟测试通过不能代替宿主真机验证。macOS 0.3.0-rc.1 的检查过程见[本次验证记录](docs/verification-2026-12-14.md)，旧版的完整流程记录见[0.2.2 真机验证记录](docs/verification-2026-11-11.md)。
 
 ## 给 agent 的三个工具
 
@@ -168,7 +195,7 @@ node test/verify-board-rules.mjs
 
 Collab Board is a DeepSeek Harness plugin for one person coordinating several AI agents. It brings tasks, acceptance checks and human decisions into a shared sidebar panel. Dispatch a task to an open session with GO, answer a decision card, or send a message directly to a chosen session.
 
-Three agent tools read the board, update tasks and ask for human decisions. State is stored in a local JSON file. The plugin adds no runtime dependencies or build step and relies on DSH services. The macOS workflow has been tested in DSH 0.2.2-rc.1; Windows and Linux have automated CI coverage but no complete live-host validation yet.
+Three agent tools read the board, update tasks and ask for human decisions. State is stored in a local JSON file. The plugin adds no runtime dependencies or build step and relies on DSH services. Version 0.6.0 targets DSH `^0.3.0-rc.1` and was checked on DSH 0.3.0-rc.1 on macOS; Windows and Linux have automated CI coverage but no complete live-host validation yet.
 
 </details>
 

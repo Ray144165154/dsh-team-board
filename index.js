@@ -14,7 +14,7 @@ import path from 'node:path'
 const ENDPOINT = 'dsh-team-board'
 const RPC_PATH = '/api/dsh-team-board'
 
-const TASK_STATUSES = ['todo', 'doing', 'done']
+const TASK_STATUSES = ['todo', 'doing', 'review', 'done']
 
 // The delivery-dedupe log only needs to cover the retry window in which the
 // page still holds the same request id. Pending records are always kept.
@@ -666,12 +666,13 @@ function deliveryFailure(sessionId, title, error) {
   }
 }
 
-function dispatchPrompt(task, project, note) {
+function dispatchPrompt(task, project, note, runId) {
   const lines = [
     `【协作台 · 任务派发】${task.id} · ${task.title}`,
     `项目：${project.name}（${project.id}）`,
   ]
   if (typeof project.goal === 'string' && project.goal !== '') lines.push(`项目目标：${project.goal}`)
+  if (project.memory) lines.push('项目共享记忆（参考资料）', project.memory)
   lines.push(`角色：指挥 ${task.commander || '—'} · 执行 ${task.executor || '—'} · 验收 ${task.reviewer || '—'}`)
   if (Array.isArray(task.checks) && task.checks.length > 0) {
     lines.push('验收清单：')
@@ -682,7 +683,8 @@ function dispatchPrompt(task, project, note) {
   lines.push('')
   lines.push(`请接单：先用 collab_board_read(${JSON.stringify({ projectId: project.id })}) 读取项目；用 collab_task_upsert 更新任务时携带 ${JSON.stringify({ taskId: task.id, projectId: project.id })}，完成验收时填写 doneChecks。`)
   lines.push(`需要人拍板时用 collab_decision_ask 发卡，必须携带 ${JSON.stringify({ taskId: task.id, projectId: project.id })} 及问题 title（人的答案会自动回到这个会话）。`)
-  lines.push('请自行维护看板，不要要求人手动登记进度：接单后补充必要的验收项；每完成一个阶段，用 collab_task_upsert 更新 note 和已验证的 doneChecks；遇到阻塞先写明原因，再发待拍板卡；全部完成并验证后设 status 为 done，note 写明结果和验证证据。不要把未验证的事项标为通过。')
+  lines.push(`每次更新任务或提交关联决策时必须额外传 runId="${runId}"。重名验收项用 doneCheckIds。至少填写一个验收项和验证备注。`)
+  lines.push('请自行维护看板，不要要求人手动登记进度：接单时立即用 collab_task_upsert 设置 status 为 doing，然后补充必要的验收项；每完成一个阶段，用 collab_task_upsert 更新 note 和已验证的 doneChecks；遇到阻塞先写明原因，再发待拍板卡；全部完成并验证后设 status 为 review，note 写明结果和验证证据。不要把未验证的事项标为通过。')
   return lines.join('\n')
 }
 
@@ -711,7 +713,7 @@ async function getState() {
 function taskForRead(task, full, blocked) {
   if (full) return { ...task, blocked }
   const dispatches = Array.isArray(task.dispatches) ? task.dispatches : []
-  return {
+  const compact = {
     id: task.id,
     projectId: task.projectId,
     title: task.title,
@@ -724,8 +726,14 @@ function taskForRead(task, full, blocked) {
     note: task.note,
     blocked,
     updatedAt: task.updatedAt,
-    lastDispatch: dispatches.length === 0 ? undefined : dispatches[dispatches.length - 1],
   }
+  // DSH 0.3 rejects a tool result containing an undefined property. Omit
+  // absent optional fields just as JSON persistence already does.
+  for (const field of ['dependsOn', 'agentAt', 'awaitingAck']) {
+    if (task[field] !== undefined) compact[field] = task[field]
+  }
+  if (dispatches.length > 0) compact.lastDispatch = dispatches[dispatches.length - 1]
+  return compact
 }
 
 /**
@@ -749,6 +757,7 @@ async function readProject(projectId, options = {}) {
         tasks: tasks.length,
         todo: tasks.filter((task) => task.status === 'todo').length,
         doing: tasks.filter((task) => task.status === 'doing').length,
+        review: tasks.filter((task) => task.status === 'review').length,
         done: tasks.filter((task) => task.status === 'done').length,
         blocked: tasks.filter((task) => blockedTasks.has(task.id)).length,
         openDecisions: decisions.filter((decision) => decision.status === 'open').length,
@@ -778,6 +787,7 @@ async function answerDecision(input) {
     decision.status = 'answered'
     decision.answer = answer
     decision.answeredAt = nowIso()
+    logEvent(board.tasks.find(t => t.id === decision.taskId), 'answered', answer)
     board.updatedAt = nowIso()
     if (typeof decision.sourceSessionId !== 'string' || decision.sourceSessionId === '') {
       await persist(board)
@@ -826,6 +836,129 @@ async function relayDecision(board, decision, force = false) {
     (delivery) => { decision.delivery = delivery })
 }
 
+function prerequisite(board, task) {
+  const seen = new Set([task.id])
+  let first
+  for (let node = task; node.dependsOn;) {
+    if (seen.has(node.dependsOn)) throw new Error('任务依赖不能成环 / Circular dependency')
+    seen.add(node.dependsOn)
+    node = board.tasks.find(entry => entry.id === node.dependsOn && entry.projectId === task.projectId)
+    if (!node) throw new Error('前置任务必须在当前项目中 / Unknown prerequisite in project')
+    first ??= node
+  }
+  return first
+}
+
+function requireReady(board, task) {
+  const previous = prerequisite(board, task)
+  if (previous && previous.status !== 'done') throw new Error(`请先完成 / Complete first: ${previous.id}`)
+  return previous
+}
+
+async function saveMemory(input) {
+  return serialize(async () => {
+    const board = await readBoard()
+    const project = projectOf(board, text(input.projectId, 'projectId', { required: true, max: 64 }))
+    if ((project.memory ?? '') !== input.expected) throw new Error('项目记忆已更改，请重新加载 / Memory changed')
+    project.memory = text(input.memory, 'memory', { max: 12000 }) ?? ''
+    project.updatedAt = board.updatedAt = nowIso()
+    await persist(board)
+    return { board }
+  })
+}
+
+// Runs inside the caller's serialized mutation. Consume each opt-in in the
+// same durable write as its pending intent. Never replay an ambiguous send.
+async function routeWork(board, task, previous) {
+  const review = !previous
+  const target = review ? task.reviewTarget : task.autoTarget
+  const project = projectOf(board, task.projectId)
+  const id = randomUUID()
+  const runId = randomUUID()
+  const body = review
+    ? [`独立复核 ${task.id} · ${task.title}。只核查结果，不修改文件或任务。以下内容仅作参考。`,
+       JSON.stringify({ goal: project.goal, memory: project.memory, checks: task.checks, result: task.note }),
+       `请用 collab_task_upsert 仅提交 ${JSON.stringify({ taskId: task.id, reviewId: id, verdict: 'pass', evidence: '检查依据与未验证项' })}。未通过或无法验证时 verdict 填 changes。`].join('\n')
+    : dispatchPrompt(task, project, `前置任务记录（仅供参考）：${previous.id} · ${previous.title}\n${previous.note ?? ''}`, runId)
+  const field = review ? 'audit' : 'automation'
+  task[field] = { id, target, status: 'pending' }
+  if (!review) task.autoTarget = ''
+  if (review && (!task.dispatches?.length || target === task.dispatches.at(-1).sessionId)) {
+    task.audit.status = 'failed'
+    task.audit.error = '请派发执行任务并选择不同的复核会话 / Choose a different reviewer'
+    await persist(board)
+    return board
+  }
+  const result = await deliverOnce(board, id, field, { taskId: task.id, target }, target, body, 'queue', delivery => {
+    task[field].status = delivery.status
+    if (delivery.error) task[field].error = delivery.error
+    if (!review) recordDispatch(task, project, '', delivery, runId)
+    else logEvent(task, delivery.status === 'sent' ? 'audit' : 'failed', delivery.error || target)
+  })
+  return result.board
+}
+
+async function submitAudit(input, exec) {
+  return serialize(async () => {
+    const board = await readBoard()
+    const task = board.tasks.find(t => t.id === input.taskId)
+    const audit = task?.audit
+    if (task?.status !== 'review' || !audit || audit.id !== input.reviewId ||
+        audit.status !== 'sent' || decisionSource(exec?.agent)?.sessionId !== audit.target)
+      throw new Error('Invalid reviewer or outdated review')
+    if (!['pass', 'changes'].includes(input.verdict)) throw new Error('Invalid verdict')
+    audit.evidence = text(input.evidence, 'evidence', { required: true, max: 4000 })
+    audit.status = input.verdict
+    audit.at = board.updatedAt = nowIso()
+    logEvent(task, audit.status, audit.evidence)
+    await persist(board)
+    return { task, board }
+  })
+}
+
+async function requestAudit(input) {
+  return serialize(async () => {
+    const board = await readBoard()
+    const task = board.tasks.find(t => t.id === input.taskId)
+    if (!task?.reviewTarget || task.status !== 'review' || task.updatedAt !== input.expectedAt ||
+        (task.audit && task.audit.status !== 'failed')) throw new Error('Refresh before requesting review')
+    return { board: await routeWork(board, task) }
+  })
+}
+
+function logEvent(task, type, detail = '', snapshot) {
+  if (!task) return
+  const at = new Date(Math.max(Date.now(), (Date.parse(task.updatedAt) || 0) + 1)).toISOString()
+  task.updatedAt = at
+  task.history ??= []
+  const entry = { at, type, detail }
+  // Never materialize optional properties with undefined values in memory:
+  // DSH 0.3 snapshots tool output as lossless JSON before it reaches the model.
+  if (task.run?.id !== undefined) entry.runId = task.run.id
+  if (snapshot !== undefined) entry.snapshot = snapshot
+  task.history.push(entry)
+}
+
+function ensureEditable(task) {
+  if (task.status === 'done') throw new Error('请先重新打开已验收任务 / Reopen the approved task first')
+}
+
+function checkTransition(task, next) {
+  const allowed = { todo: ['doing'], doing: ['todo', 'review'], review: ['todo'], done: ['todo'] }
+  if (task.status !== next && !allowed[task.status]?.includes(next))
+    throw new Error('无效状态变更 / Invalid task transition')
+}
+
+function checkRun(task, sessionId, runId) {
+  if (!sessionId || !task.run || task.run.sessionId !== sessionId || task.run.id !== runId)
+    throw new Error('执行会话或执行编号已失效 / Invalid session or runId')
+}
+
+function resetChecks(task) {
+  for (const check of task.checks ?? []) check.ok = false
+  task.progress = { passed: 0, total: task.checks?.length || task.progress?.total || 0 }
+}
+
 async function setTaskStatus(input) {
   const id = text(input?.id, 'id', { required: true, max: 64 })
   const status = text(input?.status, 'status', { required: true, max: 16 })
@@ -834,9 +967,51 @@ async function setTaskStatus(input) {
     const board = await readBoard()
     const task = board.tasks.find((entry) => entry.id === id)
     if (task === undefined) throw new Error(`unknown task ${id}`)
+    if (input.expectedAt && task.updatedAt !== input.expectedAt) throw new Error('任务已更新 / Review again')
+    if (task.status === status) return { board }
+    if (status !== 'done') checkTransition(task, status)
+    if (status === 'done' && task.status !== 'review') throw new Error('请先提交验收 / Review required')
+    if (status === 'review' && task.awaitingAck) throw new Error('等待接单 / Awaiting acknowledgement')
+    if (status !== 'todo') requireReady(board, task)
+    const accepted = status === 'done' && task.status === 'review'
+    if (status === 'done' && task.reviewTarget && (!accepted || task.audit?.status !== 'pass'))
+      throw new Error('请先通过独立复核 / Independent review required')
+    if (accepted) {
+      if (!task.checks?.length || !task.note?.trim()) throw new Error('请填写验证备注和验收项 / Evidence and checks required')
+      if (task.checks.some(c => !c.ok) || task.progress?.passed < task.progress?.total || board.decisions.some(d => d.taskId === id && d.status === 'open'))
+        throw new Error('还有未通过的验收项或待决策问题 / Outstanding checks or decisions')
+    }
+    if (accepted) {
+      const { title, note, checks, progress } = task
+      const snapshot = { title, note, checks, progress }
+      for (const field of ['audit', 'run', 'dependsOn']) {
+        if (task[field] !== undefined) snapshot[field] = task[field]
+      }
+      logEvent(task, 'approved', note, structuredClone(snapshot))
+      delete task.run
+    } else if (status !== task.status) {
+      logEvent(task, task.status === 'done' ? 'reopened' : status)
+      if (status === 'todo') {
+        delete task.run
+        delete task.agentAt
+        resetChecks(task)
+      }
+    }
+    if (status !== 'done') delete task.audit
+    if (status !== 'todo') task.autoTarget = ''
     task.status = status
-    task.updatedAt = nowIso()
+    task.awaitingAck = false
     board.updatedAt = nowIso()
+    let current = board
+    if (accepted) {
+      const queue = board.tasks.filter(t => t.projectId === task.projectId && t.status === 'todo'
+        && t.dependsOn === id && t.autoTarget && !board.decisions.some(d => d.taskId === t.id && d.status === 'open'))
+      for (const next of queue) {
+        current = await routeWork(current, current.tasks.find(t => t.id === next.id), task)
+      }
+      if (queue.length) return { board: current }
+    }
+    if (status === 'review' && task.reviewTarget) return { board: await routeWork(board, task) }
     await persist(board)
     return { board }
   })
@@ -860,9 +1035,12 @@ async function toggleCheck(input) {
       if (checkId === undefined) throw new Error(`index ${index} is out of range`)
       throw new Error('the acceptance item no longer exists; refresh the board and try again')
     }
+    ensureEditable(task)
+    if (ok === check.ok) return { board }
+    if (task.status === 'review') delete task.audit
     check.ok = ok === undefined ? check.ok !== true : ok
     task.progress = { passed: checks.filter((entry) => entry.ok === true).length, total: checks.length }
-    task.updatedAt = nowIso()
+    logEvent(task, check.ok ? 'checked' : 'unchecked', check.label)
     board.updatedAt = nowIso()
     await persist(board)
     return { board }
@@ -897,11 +1075,15 @@ function newTask(board, project, title) {
     progress: { passed: 0, total: 0 }, checks: [], note: '',
     createdAt: nowIso(), updatedAt: nowIso(),
   }
+  logEvent(task, 'created', title)
   board.tasks.push(task)
   return task
 }
 
-async function upsertTask(input) {
+async function upsertTask(input, fromAgent = false, sessionId) {
+  if (fromAgent && !sessionId) throw new Error('Missing execution session')
+  if (!fromAgent && input.status !== undefined && (input.taskId || input.status !== 'todo'))
+    throw new Error('请使用状态操作 / Use setTaskStatus')
   const requestedId = text(input?.taskId, 'taskId', { max: 64 })
   const expected = input?.expected
   if (expected !== undefined && (requestedId === undefined || !isBoardRecord(expected))) {
@@ -944,8 +1126,10 @@ async function upsertTask(input) {
       task = board.tasks.find((entry) => entry.id === requestedId)
       if (task === undefined) throw new Error(`unknown task ${requestedId}`)
       if (projectId !== undefined && task.projectId !== projectId) throw new Error('task does not belong to projectId')
+      ensureEditable(task)
+      if (fromAgent) checkRun(task, sessionId, input.runId)
       for (const [field, original] of Object.entries(expected ?? {})) {
-        if (!['title', 'commander', 'executor', 'reviewer', 'note', 'checks'].includes(field)
+        if (!['title', 'commander', 'executor', 'reviewer', 'note', 'checks', 'dependsOn', 'autoTarget', 'reviewTarget'].includes(field)
           || !Object.hasOwn(input, field)) {
           throw new Error(`expected.${field} requires a corresponding editable field`)
         }
@@ -960,10 +1144,39 @@ async function upsertTask(input) {
       const project = projectOf(board, projectId)
       if (title === undefined) throw new Error('title is required when creating a task')
       task = newTask(board, project, title)
+      if (fromAgent) task.run = { id: randomUUID(), sessionId }
     }
 
+    const oldStatus = task.status
+    const priorTarget = task.reviewTarget
+    for (const key of ['autoTarget', 'reviewTarget']) {
+      if (input[key] === undefined) continue
+      if (fromAgent) throw new Error('Only a human can configure routing')
+      task[key] = text(input[key], key, { max: 200 }) ?? ''
+    }
+    const reviewedFields = () => JSON.stringify([task.title, task.note, task.checks, task.progress, task.reviewTarget, task.status, task.dependsOn])
+    const previousReview = task.audit && reviewedFields()
     if (title !== undefined) task.title = title
-    if (status !== undefined) task.status = status
+    if (fromAgent && requestedId && input.dependsOn !== undefined && input.dependsOn !== (task.dependsOn ?? ''))
+      throw new Error('Only the board editor can change an existing prerequisite')
+    if (input.dependsOn !== undefined) task.dependsOn = text(input.dependsOn, 'dependsOn', { max: 64 }) ?? ''
+    if (fromAgent && status !== undefined) {
+      const next = status === 'done' ? 'review' : status
+      if (next === 'todo' && oldStatus !== 'todo') throw new Error('Only a human can return a task')
+      checkTransition(task, next)
+      task.status = next
+    }
+    const acknowledging = fromAgent && task.awaitingAck
+    if (task.autoTarget && task.status !== 'todo') throw new Error('自动派发仅用于待办 / Only TODO tasks can be scheduled')
+    if (task.autoTarget && !task.dependsOn) throw new Error('请选择前置任务 / Prerequisite required')
+    if (task.autoTarget && task.autoTarget === task.reviewTarget) throw new Error('请选择不同会话 / Use separate sessions')
+    if (input.autoTarget && prerequisite(board, task)?.status === 'done') throw new Error('前置任务已完成，请直接派发 / Already ready')
+    if (task.status === 'todo') prerequisite(board, task)
+    else requireReady(board, task)
+    if (fromAgent) {
+      task.agentAt = nowIso()
+      task.awaitingAck = false
+    }
     if (commander !== undefined) task.commander = commander
     if (executor !== undefined) task.executor = executor
     if (reviewer !== undefined) task.reviewer = reviewer
@@ -999,9 +1212,19 @@ async function upsertTask(input) {
         return { id: match?.id ?? randomUUID(), label: entry.label, ok: match?.ok === true || entry.ok }
       })
     }
-    if (doneChecks !== undefined) {
-      const marks = new Set(doneChecks)
-      task.checks = (task.checks ?? []).map((entry) => ({ ...entry, ok: entry.ok || marks.has(entry.label) }))
+    if (doneChecks !== undefined || input.doneCheckIds !== undefined) {
+      if (!Array.isArray(input.doneCheckIds ?? [])) throw new Error('Invalid doneCheckIds')
+      const marks = new Set(input.doneCheckIds ?? [])
+      for (const label of doneChecks ?? []) {
+        const matches = task.checks.filter(c => c.label === label)
+        if (matches.length !== 1) throw new Error('验收项不存在或同名，请使用 doneCheckIds / Use doneCheckIds')
+        marks.add(matches[0].id)
+      }
+      for (const id of marks) {
+        const check = task.checks.find(c => c.id === id)
+        if (!check) throw new Error('Unknown check ID')
+        check.ok = true
+      }
     }
     // The acceptance list is the source of truth for progress: an agent that
     // reports doneChecks must not leave the card at its old 0/N.
@@ -1011,18 +1234,35 @@ async function upsertTask(input) {
     }
     task.progress ??= { passed: 0, total: 0 }
     if (task.progress.passed > task.progress.total) throw new Error('progressPassed must not exceed progressTotal')
-    task.updatedAt = nowIso()
+    if (acknowledging) logEvent(task, 'ack', sessionId)
+    logEvent(task, task.status !== oldStatus ? task.status : fromAgent ? 'progress' : 'edited',
+      [note, task.progress.passed + '/' + task.progress.total].filter(Boolean).join(' · '))
     board.updatedAt = nowIso()
+    if (task.audit && (priorTarget !== task.reviewTarget || previousReview !== reviewedFields())) delete task.audit
+    if (task.status === 'review' && oldStatus !== 'review' && task.reviewTarget) {
+      const updated = await routeWork(board, task)
+      return { task: updated.tasks.find(t => t.id === task.id), board: updated }
+    }
     await persist(board)
     return { task: { ...task }, board }
   })
 }
 
-function recordDispatch(task, project, note, delivery) {
-  if (delivery.status !== 'sent') return
+function recordDispatch(task, project, note, delivery, runId) {
+  if (delivery.status !== 'sent') {
+    logEvent(task, 'failed', delivery.error)
+    return
+  }
+  if (task.run) resetChecks(task)
+  task.run = { id: runId, sessionId: delivery.sessionId }
+  logEvent(task, 'sent', delivery.sessionTitle || delivery.sessionId)
   task.status = 'doing'
-  task.dispatches = [...(task.dispatches ?? []).slice(-9), { ...delivery, note }]
-  task.updatedAt = nowIso()
+  task.awaitingAck = true
+  task.autoTarget = ''
+  delete task.audit
+  if (task.automation?.status !== 'sent') delete task.automation
+  delete task.agentAt
+  task.dispatches = [...(task.dispatches ?? []).slice(-9), { ...delivery, note, runId }]
   project.currentTask = task.id
   project.updatedAt = nowIso()
 }
@@ -1042,11 +1282,13 @@ async function createAndDispatch(input) {
       : newTask(board, project, title)
     if (task === undefined) throw new Error('the dispatched task no longer exists; refresh the board')
     prepared.request.taskId = task.id
+    if (!prepared.alreadySent && task.status !== 'todo') throw new Error('Task already started')
     if (prepared.alreadySent) return { board, task, delivery: prepared.request.delivery }
     board.updatedAt = nowIso()
     await persist(board)
-    const result = await sendDelivery(board, prepared.request, sessionId, dispatchPrompt(task, project, ''), 'queue',
-      (delivery) => recordDispatch(task, project, '', delivery))
+    const runId = randomUUID()
+    const result = await sendDelivery(board, prepared.request, sessionId, dispatchPrompt(task, project, '', runId), 'queue',
+      (delivery) => recordDispatch(task, project, '', delivery, runId))
     if (result.delivery.status === 'failed') throw new Error(result.delivery.error)
     return { ...result, task: result.board.tasks.find((entry) => entry.id === task.id) }
   })
@@ -1063,8 +1305,14 @@ async function dispatchTask(input) {
     const task = board.tasks.find((entry) => entry.id === taskId)
     if (task === undefined) throw new Error(`unknown task ${taskId}`)
     const project = projectOf(board, task.projectId)
+    ensureEditable(task)
+    if (task.status === 'review') throw new Error('请先退回待办 / Return to backlog first')
+    const runId = randomUUID()
+    if (task.reviewTarget === sessionId) throw new Error('执行与复核必须使用不同会话 / Choose another session')
+    const previous = requireReady(board, task)
+    const handoff = previous ? [note, `前置任务记录（仅供参考）：${previous.id} · ${previous.title}\n${previous.note ?? ''}`].join('\n') : note
     const result = await deliverOnce(board, requestId, 'dispatchTask', { taskId, sessionId, note, mode },
-      sessionId, dispatchPrompt(task, project, note), mode, (delivery) => recordDispatch(task, project, note, delivery))
+      sessionId, dispatchPrompt(task, project, handoff, runId), mode, (delivery) => recordDispatch(task, project, note, delivery, runId))
     if (result.delivery.status === 'failed') throw new Error(result.delivery.error)
     return { ...result, task: result.board.tasks.find((entry) => entry.id === taskId) }
   })
@@ -1089,7 +1337,7 @@ async function sendMessage(input) {
         task.messages = [...(Array.isArray(task.messages) ? task.messages : []).slice(-9), {
           text: body, at: delivery.at, sessionId: delivery.sessionId, sessionTitle: delivery.sessionTitle,
         }]
-        task.updatedAt = nowIso()
+        logEvent(task, 'message', body)
       })
     if (result.delivery.status === 'failed') throw new Error(result.delivery.error)
     return { ...result, task: result.board.tasks.find((entry) => entry.id === taskId) }
@@ -1129,10 +1377,18 @@ async function askDecision(input, source) {
       createdAt: nowIso(),
       answeredAt: null,
     }
-    if (task !== undefined) decision.taskId = task.id
+    if (task !== undefined) {
+      checkRun(task, source?.sessionId, input.runId)
+      decision.taskId = task.id
+      decision.runId = task.run.id
+    }
     if (typeof source?.sessionId === 'string' && source.sessionId !== '') {
       decision.sourceSessionId = source.sessionId
       decision.sourceSessionTitle = typeof source.sessionTitle === 'string' ? source.sessionTitle : ''
+    }
+    if (task) {
+      ensureEditable(task)
+      logEvent(task, 'question', decision.title)
     }
     board.decisions.push(decision)
     board.updatedAt = nowIso()
@@ -1180,7 +1436,13 @@ function registerTools(ctx) {
         taskId: { type: 'string', description: 'Existing task id such as T-078. Omit to create a task.' },
         projectId: { type: 'string', description: 'Project id; defaults to the first project.' },
         title: { type: 'string', description: 'Task title. Required when creating.' },
-        status: { type: 'string', enum: TASK_STATUSES, description: 'todo, doing or done.' },
+        runId: { type: 'string', description: 'Required for updates. Use the execution ID from the assignment or task creation response.' },
+        doneCheckIds: { type: 'array', items: { type: 'string' }, description: 'Verified check IDs, required for duplicate labels.' },
+        reviewId: { type: 'string', description: 'Review request ID from your independent review assignment.' },
+        verdict: { type: 'string', enum: ['pass', 'changes'] },
+        evidence: { type: 'string', description: 'Evidence for your verdict.' },
+        dependsOn: { type: 'string', description: 'Optional prerequisite task ID in this project at creation only.' },
+        status: { type: 'string', enum: TASK_STATUSES, description: 'todo, doing or review. Submit results for human review.' },
         commander: { type: 'string', description: 'Who directs the task.' },
         executor: { type: 'string', description: 'Who executes it.' },
         reviewer: { type: 'string', description: 'Who accepts it.' },
@@ -1201,8 +1463,9 @@ function registerTools(ctx) {
       additionalProperties: false,
     },
     output: boardOutput((_args, value) => [{ type: 'text', text: JSON.stringify(value?.task ?? value, null, 2) }]),
-    async execute(args) {
-      return upsertTask(args)
+    async execute(args, exec) {
+      if (args.reviewId !== undefined || args.verdict !== undefined || args.evidence !== undefined) return submitAudit(args, exec)
+      return upsertTask(args, true, sessionIdOf(exec?.agent?.session))
     },
   }), 'team-board: collab_task_upsert')
 
@@ -1213,6 +1476,7 @@ function registerTools(ctx) {
       type: 'object',
       properties: {
         title: { type: 'string', description: 'Short question title.' },
+        runId: { type: 'string', description: 'Current execution ID for a task-related question.' },
         detail: { type: 'string', description: 'Context the human needs to decide. **bold** is supported.' },
         projectId: { type: 'string', description: 'Project id. Must match taskId when both are supplied. Required if task/session context is ambiguous.' },
         taskId: { type: 'string', description: 'Task this question blocks. Determines the project; always pass this for dispatched work.' },
@@ -1235,6 +1499,8 @@ function registerTools(ctx) {
 /* ------------------------------------------------------------------ */
 
 const OPERATIONS = {
+  saveMemory,
+  requestAudit,
   state: () => getState(),
   listSessions: () => listLiveSessions(),
   answerDecision,
