@@ -8,7 +8,16 @@
 
 它适合「一个人 + 几个 AI agent」的本地协作。安装后，DSH 侧边栏会新增一个 **协作台** 入口。
 
-[安装使用](#安装使用) · [工具与接口](docs/reference.md) · [真机验证](docs/verification-2026-11-11.md) · [更新日志](CHANGELOG.md)
+[安装使用](#安装使用) · [工具与接口](docs/reference.md) · [真机验证](docs/verification-2026-12-15.md) · [更新日志](CHANGELOG.md)
+
+## 0.7 多任务协作
+
+例如，先建「界面」「接口」两张开发卡，再建「联调」卡。在联调卡点「编辑任务」，勾选两张开发卡作为前置任务，选择自动派发目标。两张开发卡都验收后，联调会话才会收到任务和两份结果。执行前也会检查间接依赖。若上游重新打开，面板会标出未完成的前置任务，已经投递的会话不会被自动停止。
+
+- **Agent 管理**显示已加载会话的工作目录和宿主状态，以及本项目关联的执行、待派发、复核任务。点会话旁的按钮可为快捷创建选择收件人，点任务编号可筛选卡片。会话状态约每 30 秒刷新，也可手动刷新。
+- **任务依赖图**按「前置任务 → 后续任务」列出关联。勾选多个前置任务时，所有分支都必须通过验收。已有单前置任务无需迁移。
+- **自动返工**默认关闭。先选独立复核会话，再选上限 1 或 2。收到修改意见时，将意见发回原执行会话，生成新的执行编号并清空本轮勾选。上限按自动投递尝试计，退回待办后重置。遇到未决问题、未完成的依赖、文件冲突或次数耗尽会停下，需人工处理。复核通过仍由人最终验收。开启后可能产生额外模型费用。
+- **文件冲突**在任务编辑器中逐行填写项目相对路径，如 `src/App.tsx`。同项目已有执行中任务声明同一文件时，后来的任务无法开始。冲突会取消该次自动派发，解除后手动点 GO。系统只比较声明的规范化路径，区分大小写，不读取磁盘、不识别符号链接，也不会锁住编辑器。未声明路径的快捷派发无法提前检测。
 
 ## 0.6 升级说明
 
@@ -64,11 +73,11 @@ sequenceDiagram
 
 派发后显示「已投递 · 等待接单」，Agent 通过工具回报后显示 DOING。距派发或最近一次 Agent 回报超过 15 分钟的进行中任务会提示「未更新」。这只是提醒，长任务可能仍在运行。手动编辑不重置计时。退回待办不会停止原会话。
 
-在「编辑任务」填写同项目的一个前置任务 ID（如 T-081），留空解除依赖。前置任务完成后，后续卡片提示可派发。手动点 GO 时会把前置任务标题和备注一起发给所选会话，派发前请检查备注内容。
+在「编辑任务」勾选同项目的一项或多项前置任务，取消全部勾选可解除依赖。前置任务完成后，后续卡片提示可派发。手动点 GO 时会把前置任务标题和备注一起发给所选会话，派发前请检查备注内容。
 
 ### 自动派发与独立复核
 
-1. 先创建前置任务 A 和待办 B。在 B 的「编辑任务」中填入 A 的 ID，选择「前置验收通过后自动派发」的目标会话，保存。默认关闭。
+1. 先创建前置任务 A 和待办 B。在 B 的「编辑任务」中勾选 A，选择「前置验收通过后自动派发」的目标会话，保存。默认关闭。
 2. 在 A 的待验收卡片点「验收通过」。系统会向指定会话派发 B 一次。B 有待拍板问题时会跳过，问题解决后请手动 GO。已验收的前置任务不会补触发派发。
 3. 如需交叉检查，在 B 上选择另一个「独立复核会话」。B 进入待验收时，复核会话收到任务结果和检查清单，使用工具回报结论和依据。复核意见来自模型，插件本身不会运行测试。复核通过后仍需你点「验收通过」。
 4. 需要修改时退回待办，改好后重新派发。修改待验收结果或验收项会使旧报告失效，可点「请求复核」。投递失败可手动重试，结果未知时请先查目标会话，避免重复执行。
@@ -81,9 +90,9 @@ sequenceDiagram
 
 ## 安装使用
 
-需要先安装 **DeepSeek Harness（DSH）Desktop**。本版本在 **DSH 0.3.0-rc.1**（macOS）上验证，清单以 `engines.dsh: "^0.3.0-rc.1"` 声明兼容范围；0.2.2 系列的验证属于旧版本记录，不在本版本的支持范围内。
+需要先安装 **DeepSeek Harness（DSH）Desktop**。0.7.0 已在 **DSH 0.3.0-rc.2**（macOS）上验证，清单以 `engines.dsh: "^0.3.0-rc.1"` 声明兼容范围；0.2.2 系列的验证属于旧版本记录，不在本版本的支持范围内。
 
-本次在 **0.3.0-rc.1 Desktop** 上验证了插件行加载、看板页面和工具读取，见[本次验证记录](docs/verification-2026-12-14.md)。旧版本的一句话创建、派发、刷新恢复和进度展示另在 **0.2.2-rc.5 Web** 临时实例中验证通过，见[历史验证记录](docs/verification-2026-12-01.md)。
+升级后请完全退出并重启 Desktop，再刷新协作台。只刷新页面可能导致旧版后台拒绝保存新增字段。详见[双会话真机验证](docs/verification-2026-12-15.md)。旧版本的一句话创建、派发、刷新恢复和进度展示另在 **0.2.2-rc.5 Web** 临时实例中验证通过，见[历史验证记录](docs/verification-2026-12-01.md)。
 
 ### 1. 下载项目
 
@@ -116,11 +125,11 @@ Windows 路径示例为 `C:\Users\你的用户名\Projects\dsh-team-board`。安
 
 | 平台 | 当前证据 | 尚未覆盖 |
 | --- | --- | --- |
-| macOS | 自动化检查通过；DSH 0.3.0-rc.1 真机验证插件行、看板页面和模型工具读取 | 其他 DSH 版本；完整多会话真机流程 |
+| macOS | DSH 0.3.0-rc.2 双会话验证多任务依赖、自动返工、Agent 管理和文件冲突 | 长时间并行开发 |
 | Windows | 三平台 CI 中的 Windows 检查通过；实现未使用 macOS 专属接口 | DSH 真机界面和完整投递流程 |
 | Linux | 三平台 CI 中的 Linux 检查通过；实现未使用 macOS 专属接口 | DSH 真机界面和完整投递流程 |
 
-Windows / Linux 在实现上具备跨平台基础，但模拟测试通过不能代替宿主真机验证。macOS 0.3.0-rc.1 的检查过程见[本次验证记录](docs/verification-2026-12-14.md)，旧版的完整流程记录见[0.2.2 真机验证记录](docs/verification-2026-11-11.md)。
+Windows / Linux 在实现上具备跨平台基础，但模拟测试通过不能代替宿主真机验证。macOS 0.3.0-rc.1 的检查过程见[历史验证记录](docs/verification-2026-12-14.md)，旧版的完整流程记录见[0.2.2 真机验证记录](docs/verification-2026-11-11.md)。
 
 ## 给 agent 的三个工具
 
@@ -166,7 +175,7 @@ Windows / Linux 在实现上具备跨平台基础，但模拟测试通过不能�
 - 页面支持新建项目、编辑任务、改任务状态和勾验收项。项目和任务的删除与归档尚未实现。
 - GO 只能派发到已打开的会话，不会替你新建会话、选择模型或切换工作目录。
 - 页面约每 6 秒刷新一次，切回窗口也会刷新；尚未使用实时推送。
-- 顶部计数是全局统计，任务和决策内容按所选项目显示。
+- 项目总数和进行中的项目数为全局统计，任务和决策统计按所选项目显示。
 - 共用同一 DSH_HOME 的 profile 共享看板；不支持多个 Host 进程同时写同一份文件。
 - 每条任务的派发和传话历史各保留最近 10 条；投递防重日志只保留 7 天内最近 200 条终态记录（`pending` 永久保留），且不会随页面轮询下发。
 - `collab_board_read` 默认隐藏已完成任务和派发/传话历史，避免看板变大后每次读取都占用大量上下文；需要审计时传 `includeDone` / `full`。
@@ -195,7 +204,7 @@ node test/verify-board-rules.mjs
 
 Collab Board is a DeepSeek Harness plugin for one person coordinating several AI agents. It brings tasks, acceptance checks and human decisions into a shared sidebar panel. Dispatch a task to an open session with GO, answer a decision card, or send a message directly to a chosen session.
 
-Three agent tools read the board, update tasks and ask for human decisions. State is stored in a local JSON file. The plugin adds no runtime dependencies or build step and relies on DSH services. Version 0.6.0 targets DSH `^0.3.0-rc.1` and was checked on DSH 0.3.0-rc.1 on macOS; Windows and Linux have automated CI coverage but no complete live-host validation yet.
+Three agent tools read the board, update tasks and ask for human decisions. State is stored in a local JSON file. The plugin adds no runtime dependencies or build step and relies on DSH services. Version 0.7.0 targets DSH `^0.3.0-rc.1`. It supports multi-task dependencies, opt-in review retries and conflict checks for declared file paths.
 
 </details>
 

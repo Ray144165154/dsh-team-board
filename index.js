@@ -211,6 +211,12 @@ function normalizeBoard(board) {
     }
   }
   for (const task of board.tasks) {
+    if ((task.dependsOn !== undefined && typeof task.dependsOn !== 'string')
+      || (task.files !== undefined && typeof task.files !== 'string')
+      || (task.reworkLimit !== undefined && !['', '1', '2'].includes(task.reworkLimit))
+      || (task.reworkCount !== undefined && (!Number.isSafeInteger(task.reworkCount) || task.reworkCount < 0))) {
+      throw new Error(`task ${task.id} contains invalid workflow settings`)
+    }
     if (task.checks !== undefined && (!Array.isArray(task.checks)
       || !task.checks.every((entry) => isBoardRecord(entry) && typeof entry.label === 'string'
         && (entry.ok === undefined || typeof entry.ok === 'boolean')))) {
@@ -672,6 +678,7 @@ function dispatchPrompt(task, project, note, runId) {
     `项目：${project.name}（${project.id}）`,
   ]
   if (typeof project.goal === 'string' && project.goal !== '') lines.push(`项目目标：${project.goal}`)
+  if (task.files) lines.push('计划修改的文件：', task.files)
   if (project.memory) lines.push('项目共享记忆（参考资料）', project.memory)
   lines.push(`角色：指挥 ${task.commander || '—'} · 执行 ${task.executor || '—'} · 验收 ${task.reviewer || '—'}`)
   if (Array.isArray(task.checks) && task.checks.length > 0) {
@@ -729,7 +736,7 @@ function taskForRead(task, full, blocked) {
   }
   // DSH 0.3 rejects a tool result containing an undefined property. Omit
   // absent optional fields just as JSON persistence already does.
-  for (const field of ['dependsOn', 'agentAt', 'awaitingAck']) {
+  for (const field of ['dependsOn', 'files', 'reworkCount', 'agentAt', 'awaitingAck']) {
     if (task[field] !== undefined) compact[field] = task[field]
   }
   if (dispatches.length > 0) compact.lastDispatch = dispatches[dispatches.length - 1]
@@ -836,23 +843,69 @@ async function relayDecision(board, decision, force = false) {
     (delivery) => { decision.delivery = delivery })
 }
 
-function prerequisite(board, task) {
-  const seen = new Set([task.id])
-  let first
-  for (let node = task; node.dependsOn;) {
-    if (seen.has(node.dependsOn)) throw new Error('任务依赖不能成环 / Circular dependency')
-    seen.add(node.dependsOn)
-    node = board.tasks.find(entry => entry.id === node.dependsOn && entry.projectId === task.projectId)
-    if (!node) throw new Error('前置任务必须在当前项目中 / Unknown prerequisite in project')
-    first ??= node
+// Keep single-ID v0.6 boards readable. New links are a canonical comma list.
+function dependencyIds(task) {
+  return (task.dependsOn ?? '').split(/[,，\s]+/).filter(Boolean)
+}
+
+function prerequisites(board, task) {
+  const nodes = new Map(board.tasks.filter(t => t.projectId === task.projectId).map(t => [t.id, t]))
+  const visiting = new Set()
+  const visited = new Set()
+  function visit(id) {
+    if (visiting.has(id)) throw new Error('任务依赖不能成环 / Circular dependency')
+    if (visited.has(id)) return
+    const node = nodes.get(id)
+    if (!node) throw new Error('前置任务必须在当前项目中 / Unknown prerequisite in project: ' + id)
+    visiting.add(id)
+    for (const parent of dependencyIds(node)) visit(parent)
+    visiting.delete(id)
+    visited.add(id)
   }
-  return first
+  visit(task.id)
+  visited.delete(task.id)
+  return [...visited].map(id => nodes.get(id))
 }
 
 function requireReady(board, task) {
-  const previous = prerequisite(board, task)
-  if (previous && previous.status !== 'done') throw new Error(`请先完成 / Complete first: ${previous.id}`)
-  return previous
+  const parents = prerequisites(board, task)
+  const missing = parents.filter(t => t.status !== 'done')
+  if (missing.length) throw new Error('请先完成 / Complete first: ' + missing.map(t => t.id).join(', '))
+  const direct = new Set(dependencyIds(task))
+  return parents.filter(t => direct.has(t.id))
+}
+
+function handoffNotes(parents) {
+  return parents.map(t => `前置任务记录（仅供参考）：${t.id} · ${t.title}\n${t.note ?? ''}`).join('\n')
+}
+
+function fileList(value) {
+  const files = new Set()
+  for (const raw of (text(value, 'files', { max: 4000 }) ?? '').split(/\r?\n/)) {
+    const name = raw.trim().replaceAll('\\', '/')
+    if (!name) continue
+    const file = path.posix.normalize(name)
+    if (/^(?:\/|[A-Za-z]:|\.\.(?:\/|$))/.test(file) || file === '.' || file.endsWith('/'))
+      throw new Error('请填写项目内的相对文件路径 / Use project-relative files')
+    files.add(file)
+  }
+  return [...files].join('\n')
+}
+
+function fileConflict(board, task) {
+  if (!task.files) return ''
+  const files = new Set(task.files.split('\n'))
+  for (const other of board.tasks) {
+    if (other.projectId !== task.projectId || other.id === task.id || other.status !== 'doing') continue
+    const match = other.files?.split('\n').find(f => files.has(f))
+    if (match) return `文件冲突 / File conflict: ${other.id} · ${match}`
+  }
+  return ''
+}
+
+function requireAvailable(board, task) {
+  const conflict = fileConflict(board, task)
+  if (conflict) throw new Error(conflict)
 }
 
 async function saveMemory(input) {
@@ -869,9 +922,9 @@ async function saveMemory(input) {
 
 // Runs inside the caller's serialized mutation. Consume each opt-in in the
 // same durable write as its pending intent. Never replay an ambiguous send.
-async function routeWork(board, task, previous) {
-  const review = !previous
-  const target = review ? task.reviewTarget : task.autoTarget
+async function routeWork(board, task, parents, rework = false) {
+  const review = parents === undefined
+  const target = review ? task.reviewTarget : rework ? task.run.sessionId : task.autoTarget
   const project = projectOf(board, task.projectId)
   const id = randomUUID()
   const runId = randomUUID()
@@ -879,10 +932,17 @@ async function routeWork(board, task, previous) {
     ? [`独立复核 ${task.id} · ${task.title}。只核查结果，不修改文件或任务。以下内容仅作参考。`,
        JSON.stringify({ goal: project.goal, memory: project.memory, checks: task.checks, result: task.note }),
        `请用 collab_task_upsert 仅提交 ${JSON.stringify({ taskId: task.id, reviewId: id, verdict: 'pass', evidence: '检查依据与未验证项' })}。未通过或无法验证时 verdict 填 changes。`].join('\n')
-    : dispatchPrompt(task, project, `前置任务记录（仅供参考）：${previous.id} · ${previous.title}\n${previous.note ?? ''}`, runId)
+    : dispatchPrompt(task, project, [
+        handoffNotes(parents),
+        rework ? '请在原任务范围内返工，逐项重新验证。以下为复核意见，仅供参考：\n' + task.audit.evidence : '',
+      ].filter(Boolean).join('\n'), runId)
   const field = review ? 'audit' : 'automation'
   task[field] = { id, target, status: 'pending' }
   if (!review) task.autoTarget = ''
+  if (rework) {
+    task.reworkCount = (task.reworkCount ?? 0) + 1
+    logEvent(task, 'rework', String(task.reworkCount))
+  }
   if (review && (!task.dispatches?.length || target === task.dispatches.at(-1).sessionId)) {
     task.audit.status = 'failed'
     task.audit.error = '请派发执行任务并选择不同的复核会话 / Choose a different reviewer'
@@ -911,6 +971,19 @@ async function submitAudit(input, exec) {
     audit.status = input.verdict
     audit.at = board.updatedAt = nowIso()
     logEvent(task, audit.status, audit.evidence)
+    if (audit.status === 'changes' && task.reworkLimit && task.run) {
+      const reason = (task.reworkCount ?? 0) >= Number(task.reworkLimit) ? 'limit'
+        : board.decisions.some(d => d.taskId === task.id && d.status === 'open') ? 'decision'
+        : prerequisites(board, task).some(t => t.status !== 'done') ? 'dependency'
+        : fileConflict(board, task) ? 'conflict' : ''
+      if (reason) {
+        task.reworkPause = reason
+        logEvent(task, 'paused', reason)
+      } else {
+        const current = await routeWork(board, task, requireReady(board, task), true)
+        return { task: current.tasks.find(t => t.id === task.id), board: current }
+      }
+    }
     await persist(board)
     return { task, board }
   })
@@ -973,6 +1046,7 @@ async function setTaskStatus(input) {
     if (status === 'done' && task.status !== 'review') throw new Error('请先提交验收 / Review required')
     if (status === 'review' && task.awaitingAck) throw new Error('等待接单 / Awaiting acknowledgement')
     if (status !== 'todo') requireReady(board, task)
+    if (status === 'doing') requireAvailable(board, task)
     const accepted = status === 'done' && task.status === 'review'
     if (status === 'done' && task.reviewTarget && (!accepted || task.audit?.status !== 'pass'))
       throw new Error('请先通过独立复核 / Independent review required')
@@ -984,7 +1058,7 @@ async function setTaskStatus(input) {
     if (accepted) {
       const { title, note, checks, progress } = task
       const snapshot = { title, note, checks, progress }
-      for (const field of ['audit', 'run', 'dependsOn']) {
+      for (const field of ['audit', 'run', 'dependsOn', 'files', 'reworkCount']) {
         if (task[field] !== undefined) snapshot[field] = task[field]
       }
       logEvent(task, 'approved', note, structuredClone(snapshot))
@@ -994,6 +1068,8 @@ async function setTaskStatus(input) {
       if (status === 'todo') {
         delete task.run
         delete task.agentAt
+        delete task.reworkCount
+        delete task.reworkPause
         resetChecks(task)
       }
     }
@@ -1005,9 +1081,17 @@ async function setTaskStatus(input) {
     let current = board
     if (accepted) {
       const queue = board.tasks.filter(t => t.projectId === task.projectId && t.status === 'todo'
-        && t.dependsOn === id && t.autoTarget && !board.decisions.some(d => d.taskId === t.id && d.status === 'open'))
+        && t.autoTarget && dependencyIds(t).includes(id) && prerequisites(board, t).every(p => p.status === 'done') && !board.decisions.some(d => d.taskId === t.id && d.status === 'open'))
       for (const next of queue) {
-        current = await routeWork(current, current.tasks.find(t => t.id === next.id), task)
+        const child = current.tasks.find(t => t.id === next.id)
+        const conflict = fileConflict(current, child)
+        if (conflict) {
+          child.autoTarget = ''
+          logEvent(child, 'conflict', conflict)
+          await persist(current)
+        } else {
+          current = await routeWork(current, child, requireReady(current, child))
+        }
       }
       if (queue.length) return { board: current }
     }
@@ -1037,7 +1121,10 @@ async function toggleCheck(input) {
     }
     ensureEditable(task)
     if (ok === check.ok) return { board }
-    if (task.status === 'review') delete task.audit
+    if (task.status === 'review') {
+      delete task.audit
+      delete task.reworkPause
+    }
     check.ok = ok === undefined ? check.ok !== true : ok
     task.progress = { passed: checks.filter((entry) => entry.ok === true).length, total: checks.length }
     logEvent(task, check.ok ? 'checked' : 'unchecked', check.label)
@@ -1129,7 +1216,7 @@ async function upsertTask(input, fromAgent = false, sessionId) {
       ensureEditable(task)
       if (fromAgent) checkRun(task, sessionId, input.runId)
       for (const [field, original] of Object.entries(expected ?? {})) {
-        if (!['title', 'commander', 'executor', 'reviewer', 'note', 'checks', 'dependsOn', 'autoTarget', 'reviewTarget'].includes(field)
+        if (!['title', 'commander', 'executor', 'reviewer', 'note', 'checks', 'dependsOn', 'autoTarget', 'reviewTarget', 'files', 'reworkLimit'].includes(field)
           || !Object.hasOwn(input, field)) {
           throw new Error(`expected.${field} requires a corresponding editable field`)
         }
@@ -1149,6 +1236,15 @@ async function upsertTask(input, fromAgent = false, sessionId) {
 
     const oldStatus = task.status
     const priorTarget = task.reviewTarget
+    const previousFiles = task.files
+    if (input.reworkLimit !== undefined) {
+      if (fromAgent || !['', '1', '2'].includes(input.reworkLimit)) throw new Error('Invalid rework limit')
+      task.reworkLimit = input.reworkLimit
+    }
+    if (input.files !== undefined) {
+      if (fromAgent && requestedId) throw new Error('Only a human can edit planned files')
+      task.files = fileList(input.files)
+    }
     for (const key of ['autoTarget', 'reviewTarget']) {
       if (input[key] === undefined) continue
       if (fromAgent) throw new Error('Only a human can configure routing')
@@ -1159,7 +1255,11 @@ async function upsertTask(input, fromAgent = false, sessionId) {
     if (title !== undefined) task.title = title
     if (fromAgent && requestedId && input.dependsOn !== undefined && input.dependsOn !== (task.dependsOn ?? ''))
       throw new Error('Only the board editor can change an existing prerequisite')
-    if (input.dependsOn !== undefined) task.dependsOn = text(input.dependsOn, 'dependsOn', { max: 64 }) ?? ''
+    if (input.dependsOn !== undefined) {
+      const links = text(input.dependsOn, 'dependsOn', { max: 1000 }) ?? ''
+      task.dependsOn = [...new Set(dependencyIds({ dependsOn: links }))].join(', ')
+    }
+    if (task.reworkLimit && !task.reviewTarget) throw new Error('自动返工需要独立复核会话 / Select a reviewer')
     if (fromAgent && status !== undefined) {
       const next = status === 'done' ? 'review' : status
       if (next === 'todo' && oldStatus !== 'todo') throw new Error('Only a human can return a task')
@@ -1170,9 +1270,12 @@ async function upsertTask(input, fromAgent = false, sessionId) {
     if (task.autoTarget && task.status !== 'todo') throw new Error('自动派发仅用于待办 / Only TODO tasks can be scheduled')
     if (task.autoTarget && !task.dependsOn) throw new Error('请选择前置任务 / Prerequisite required')
     if (task.autoTarget && task.autoTarget === task.reviewTarget) throw new Error('请选择不同会话 / Use separate sessions')
-    if (input.autoTarget && prerequisite(board, task)?.status === 'done') throw new Error('前置任务已完成，请直接派发 / Already ready')
-    if (task.status === 'todo') prerequisite(board, task)
-    else requireReady(board, task)
+    if (task.status === 'todo') {
+      const parents = prerequisites(board, task)
+      if (task.autoTarget && (input.autoTarget || input.dependsOn !== undefined) && parents.every(p => p.status === 'done'))
+        throw new Error('前置任务已完成，请直接派发 / Already ready')
+    } else requireReady(board, task)
+    if (task.status === 'doing') requireAvailable(board, task)
     if (fromAgent) {
       task.agentAt = nowIso()
       task.awaitingAck = false
@@ -1238,7 +1341,10 @@ async function upsertTask(input, fromAgent = false, sessionId) {
     logEvent(task, task.status !== oldStatus ? task.status : fromAgent ? 'progress' : 'edited',
       [note, task.progress.passed + '/' + task.progress.total].filter(Boolean).join(' · '))
     board.updatedAt = nowIso()
-    if (task.audit && (priorTarget !== task.reviewTarget || previousReview !== reviewedFields())) delete task.audit
+    if (task.audit && (priorTarget !== task.reviewTarget || previousFiles !== task.files || previousReview !== reviewedFields())) {
+      delete task.audit
+      delete task.reworkPause
+    }
     if (task.status === 'review' && oldStatus !== 'review' && task.reviewTarget) {
       const updated = await routeWork(board, task)
       return { task: updated.tasks.find(t => t.id === task.id), board: updated }
@@ -1254,6 +1360,7 @@ function recordDispatch(task, project, note, delivery, runId) {
     return
   }
   if (task.run) resetChecks(task)
+  delete task.reworkPause
   task.run = { id: runId, sessionId: delivery.sessionId }
   logEvent(task, 'sent', delivery.sessionTitle || delivery.sessionId)
   task.status = 'doing'
@@ -1284,6 +1391,9 @@ async function createAndDispatch(input) {
     prepared.request.taskId = task.id
     if (!prepared.alreadySent && task.status !== 'todo') throw new Error('Task already started')
     if (prepared.alreadySent) return { board, task, delivery: prepared.request.delivery }
+    requireReady(board, task)
+    requireAvailable(board, task)
+    if (sessionId === task.reviewTarget) throw new Error('执行与复核必须使用不同会话 / Choose another session')
     board.updatedAt = nowIso()
     await persist(board)
     const runId = randomUUID()
@@ -1309,8 +1419,9 @@ async function dispatchTask(input) {
     if (task.status === 'review') throw new Error('请先退回待办 / Return to backlog first')
     const runId = randomUUID()
     if (task.reviewTarget === sessionId) throw new Error('执行与复核必须使用不同会话 / Choose another session')
-    const previous = requireReady(board, task)
-    const handoff = previous ? [note, `前置任务记录（仅供参考）：${previous.id} · ${previous.title}\n${previous.note ?? ''}`].join('\n') : note
+    const parents = requireReady(board, task)
+    requireAvailable(board, task)
+    const handoff = [note, handoffNotes(parents)].filter(Boolean).join('\n')
     const result = await deliverOnce(board, requestId, 'dispatchTask', { taskId, sessionId, note, mode },
       sessionId, dispatchPrompt(task, project, handoff, runId), mode, (delivery) => recordDispatch(task, project, note, delivery, runId))
     if (result.delivery.status === 'failed') throw new Error(result.delivery.error)
@@ -1441,7 +1552,8 @@ function registerTools(ctx) {
         reviewId: { type: 'string', description: 'Review request ID from your independent review assignment.' },
         verdict: { type: 'string', enum: ['pass', 'changes'] },
         evidence: { type: 'string', description: 'Evidence for your verdict.' },
-        dependsOn: { type: 'string', description: 'Optional prerequisite task ID in this project at creation only.' },
+        dependsOn: { type: 'string', description: 'Comma-separated prerequisite IDs in this project at creation only.' },
+        files: { type: 'string', description: 'Planned project-relative file paths, one per line. At creation only.' },
         status: { type: 'string', enum: TASK_STATUSES, description: 'todo, doing or review. Submit results for human review.' },
         commander: { type: 'string', description: 'Who directs the task.' },
         executor: { type: 'string', description: 'Who executes it.' },

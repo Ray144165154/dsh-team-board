@@ -72,7 +72,8 @@ flowchart LR
 | `projectId` | string | 新建时省略用第一个项目；更新时必须与已有任务所属项目一致 |
 | `title` | string | 标题（新建时必填；提供时不能是空白） |
 | `status` | `todo` / `doing` / `review` / `done` | 工具提交 done 自动转为 review，等待人工验收 |
-| `dependsOn` | string | 创建时指定同项目的单个前置任务 ID，后续由页面编辑 |
+| `dependsOn` | string | 创建时传同项目的前置 ID，用逗号分隔。保存时去重，后续由页面编辑 |
+| `files` | string | 创建时逐行指定项目相对路径。已有任务由页面编辑 |
 | `commander` / `executor` / `reviewer` | string | 三个角色 |
 | `progressPassed` / `progressTotal` | integer | 非负安全整数，手动进度须满足通过数 ≤ 总数；有验收清单时以清单计算结果为准 |
 | `checks` | string[] | 验收项全量替换；**同名的完成态会保留** |
@@ -110,6 +111,8 @@ flowchart LR
 | `createAndDispatch` | `{ projectId, title, sessionId, requestId }` | `{ board, task, delivery, warning? }` | 顶部一句话创建并派发；标题最多 200 字符，固定 queue 模式 |
 | `dispatchTask` | `{ taskId, sessionId, requestId, note?, mode? }` | `{ board, task, delivery }` | 页面 `GO`：把任务 prompt 投进会话，任务转 `doing`，`awaitingAck: true` 表示尚未收到回报，工具更新会清除此标记并记录 `agentAt` |
 | `sendMessage` | `{ sessionId, text, requestId, taskId?, mode? }` | `{ board, task?, delivery }` | 页面「传话」：把人的一句话投进会话 |
+
+0.7 的页面 `upsertTask` 支持 `dependsOn`、`files` 和 `reworkLimit`。例如 `{"dependsOn":"T-081, T-082","files":"src/App.tsx","reviewTarget":"reviewer","reworkLimit":"2"}`。返工上限使用字符串，空字符串关闭，允许值为 `"1"` 或 `"2"`。自动返工沿用原执行会话并轮换 runId。每次发送尝试写入 reworkCount，暂停原因记录在 reworkPause。待决策、依赖或冲突解除后仍需人工接手。
 
 页面更新已有任务时不允许通过 `upsertTask` 改状态。用 `setTaskStatus` 依次从 todo 到 doing、review、done，建议传 expectedAt 防止误操作。完成后只有重新打开到 todo 才允许修改。自动派发、手动 GO 和快捷派发共享执行编号机制。执行者更新使用当前会话和 runId 双重匹配。任务的 history 内保存事件及 approved 事件的 snapshot，精简读取不包含时间线。此机制防止误操作，不提供多用户访问隔离。
 
