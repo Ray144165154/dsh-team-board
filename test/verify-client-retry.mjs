@@ -444,4 +444,26 @@ statusSelect().onChange({ target: { value: 'done' } })
 assert.equal(filterPage('TaskCard'), undefined, 'status filter with no match hides every card')
 console.log('  ok   blocked tasks are flagged, sorted first, and reachable through search and status filters')
 
+
+const plan = {
+  ...board, tasks: [
+    { ...board.tasks[0], id: 'T-A', status: 'doing', files: 'src/main.js', run: { sessionId: 'executor' } },
+    { ...board.tasks[0], id: 'T-B', status: 'done' },
+    { ...board.tasks[0], id: 'T-C', dependsOn: 'T-A, T-B', files: 'src/main.js' },
+  ],
+}
+const overview = page(() => { throw new Error('unexpected RPC') }, undefined, plan)
+const team = overview('TeamPanel')
+assert.deepEqual([...team.flow.pending.get('T-C')], ['T-A'])
+assert.match(team.flow.conflicts.get('T-C'), /T-A/)
+assert.ok(overview('TeamPanel', node => node.children?.includes('T-B ✓')))
+overview('TeamPanel', node => node.children?.includes('T-C')).onClick()
+assert.equal(overview('TaskCard').task.id, 'T-C')
+assert.equal(overview('TaskCard', 'tb-go').disabled, true)
+overview('TaskCard').onOpenEdit(plan.tasks[2])
+overview('TaskCard', 'TaskEditForm', node => node.props?.type === 'checkbox').onChange({ target: { checked: false } })
+assert.equal(overview('TaskCard').edit.draft.dependsOn, 'T-B')
+overview('TaskCard', 'TaskEditForm', node => node.props?.name === 'reworkLimit').onChange({ target: { value: '2' } })
+assert.equal(overview('TaskCard').edit.draft.reworkLimit, '2')
+console.log('  ok   dependency navigation, multi-select, conflicting GO and rework controls')
 console.log('\nCLIENT RETRY / SNAPSHOT / RPC / EDITING / QUICK ENTRY CHECKS PASSED')

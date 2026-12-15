@@ -17,6 +17,29 @@ window.__ModuleLoader__.load({
 
     const zh = {
       $locale: 'zh',
+      'v7.team': 'Agent 管理',
+      'v7.graph': '任务依赖图',
+      'v7.use': '设为本次收件人',
+      'v7.assigned': '执行中',
+      'v7.queued': '待派发',
+      'v7.reviews': '复核中',
+      'v7.offline': '当前未加载',
+      'v7.rework': '自动返工上限',
+      'v7.files': '计划修改的文件',
+      'v7.conflicts': '文件冲突',
+      'v7.limit': '已达返工上限',
+      'v7.decision': '等待决策',
+      'v7.dependency': '前置任务未完成',
+      'v7.conflict': '文件被占用',
+      'v7.links': '前置任务，可多选',
+      'v7.pathHint': '每行一个项目相对路径，例如 src/App.tsx。仅比对本项目已声明的文件。',
+      'v7.waiting': '未完成',
+      'v7.selected': '已选',
+      'v7.action': '调整分工或等对方完成后点 GO',
+      'event.rework': '自动返工',
+      'event.paused': '暂停返工',
+      'event.conflict': '文件冲突，自动派发已取消',
+
       'event.history': '活动时间线',
       'event.run': '执行编号',
       'event.reopen': '重新打开',
@@ -179,6 +202,29 @@ window.__ModuleLoader__.load({
 
     const en = {
       $locale: 'en',
+      'v7.team': 'Agents',
+      'v7.graph': 'Task dependencies',
+      'v7.use': 'Use for next task',
+      'v7.assigned': 'Executing',
+      'v7.queued': 'Scheduled',
+      'v7.reviews': 'Reviewing',
+      'v7.offline': 'Not loaded',
+      'v7.rework': 'Automatic rework limit',
+      'v7.files': 'Planned files',
+      'v7.conflicts': 'File conflicts',
+      'v7.limit': 'Retry limit reached',
+      'v7.decision': 'Open decision',
+      'v7.dependency': 'Prerequisites not ready',
+      'v7.conflict': 'Files in use',
+      'v7.links': 'Prerequisites (select multiple)',
+      'v7.pathHint': 'One project-relative path per line, e.g. src/App.tsx. Only declared paths in this project are compared.',
+      'v7.waiting': 'Pending',
+      'v7.selected': 'Selected',
+      'v7.action': 'Reassign files or use GO once clear',
+      'event.rework': 'Automatic rework',
+      'event.paused': 'Rework paused',
+      'event.conflict': 'Conflict cancelled automatic dispatch',
+
       'event.history': 'Activity',
       'event.run': 'Run ID',
       'event.reopen': 'Reopen',
@@ -406,6 +452,13 @@ window.__ModuleLoader__.load({
 .tb-taskId { flex: none; color: var(--dsw-alias-label-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .tb-taskTitle { margin: 0; flex: 1 1 120px; min-width: 0; font-size: 14px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
 .tb-status { flex: none; padding: 1px 8px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 999px; color: var(--dsw-alias-label-secondary); background: transparent; font: inherit; font-size: 11px; line-height: 18px; letter-spacing: .3px; cursor: pointer; }
+.tb-team summary { cursor: pointer; font-weight: 600; }
+.tb-teamRow { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 9px 0; overflow-wrap: anywhere; }
+.tb-teamRow > strong { flex: 1 1 200px; }
+.tb-teamRow small { flex-basis: 100%; }
+.tb-links { max-height: 160px; overflow: auto; padding: 6px; }
+.tb-links label { display: block; overflow-wrap: anywhere; padding: 4px; }
+.tb-team .tb-secondary { white-space: normal; overflow-wrap: anywhere; }
 .tb-history { font-size: 13px; overflow-wrap: anywhere; margin-top: 8px; }
 .tb-history summary { cursor: pointer; }
 .tb-history ol { padding-left: 20px; max-height: 320px; overflow: auto; }
@@ -748,7 +801,74 @@ window.__ModuleLoader__.load({
         h('p', { role: 'status' }, message))
     }
 
-    function TaskEditForm({ task, sessions, edit, onChange, onSave, onCancel, t }) {
+    function links(value) {
+      return (value ?? '').split(/[,，\s]+/).filter(Boolean)
+    }
+
+    function projectFlow(tasks) {
+      const byId = new Map(tasks.map(task => [task.id, task]))
+      const owners = new Map()
+      const pending = new Map()
+      const conflicts = new Map()
+      for (const task of tasks) {
+        if (task.status !== 'doing') continue
+        for (const file of task.files?.split('\n') ?? []) if (file) owners.set(file, task.id)
+      }
+      for (const task of tasks) {
+        const queue = links(task.dependsOn)
+        const seen = new Set()
+        const missing = []
+        while (queue.length) {
+          const id = queue.pop()
+          if (seen.has(id)) continue
+          seen.add(id)
+          const parent = byId.get(id)
+          if (parent?.status !== 'done') missing.push(id)
+          queue.push(...links(parent?.dependsOn))
+        }
+        pending.set(task.id, missing)
+        const clashes = (task.files || '').split('\n').filter(f => owners.has(f) && owners.get(f) !== task.id)
+        if (clashes.length && task.status !== 'done') conflicts.set(task.id, clashes.map(f => owners.get(f) + ' · ' + f).join(', '))
+      }
+      return { pending, conflicts, byId }
+    }
+
+    function TeamPanel({ tasks, sessions, flow, onChoose, onFind, onReload, target, t }) {
+      const live = new Map(sessions.items.map(item => [item.id, item]))
+      const rows = new Map(sessions.items.map(item => [item.id, []]))
+      const add = (id, role, task) => {
+        if (!id) return
+        if (!rows.has(id)) rows.set(id, [])
+        rows.get(id).push([role, task])
+      }
+      for (const task of tasks) {
+        if (task.status === 'doing') add(task.run?.sessionId || task.dispatches?.at(-1)?.sessionId, t('v7.assigned'), task)
+        if (task.status === 'todo') add(task.autoTarget, t('v7.queued'), task)
+        if (task.status === 'review' && task.audit?.status === 'sent') add(task.audit.target, t('v7.reviews'), task)
+      }
+      const linked = tasks.filter(task => task.dependsOn)
+      const chip = id => h('button', { type: 'button', className: 'tb-secondary', key: id,
+        title: flow.byId.get(id)?.title, onClick: () => onFind(id) }, id + (flow.byId.get(id)?.status === 'done' ? ' ✓' : ''))
+      return h('details', { className: 'tb-task tb-team' },
+        h('summary', null, t('v7.team') + ' · ' + live.size + '   /   ' + t('v7.graph') + ' · ' + linked.length),
+        h('button', { type: 'button', className: 'tb-secondary', disabled: sessions.refreshing, onClick: onReload }, t('compose.reload')),
+        [...rows].map(([id, work]) => {
+          const item = live.get(id)
+          return h('div', { key: id, className: 'tb-teamRow' },
+            h('strong', null, item ? sessionOptionLabel(item, t) : id.slice(-6) + ' · ' + t('v7.offline')),
+            h('button', { type: 'button', className: 'tb-secondary', disabled: !item || id === target,
+              onClick: () => onChoose(id) }, id === target ? t('v7.selected') : t('v7.use')),
+            item?.cwd ? h('small', { className: 'tb-hint' }, item.cwd) : null,
+            work.map(([role, task]) => h('button', { key: task.id, type: 'button', className: 'tb-secondary',
+              title: task.title, onClick: () => onFind(task.id) }, role + ' · ' + task.id)))
+        }),
+        linked.length ? h('h3', { className: 'tb-sectionTitle' }, t('v7.graph')) : null,
+        linked.map(task => h('div', { className: 'tb-teamRow', key: task.id },
+          links(task.dependsOn).map(chip), '→', chip(task.id), h('strong', null, task.title),
+          flow.pending.get(task.id).length ? h('small', null, t('v7.waiting') + ' · ' + flow.pending.get(task.id).join(', ')) : null)))
+    }
+
+    function TaskEditForm({ task, projectTasks, sessions, edit, onChange, onSave, onCancel, t }) {
       const { draft, busy, error } = edit
       const changeCheck = (index, label) => onChange('checks', draft.checks.map((check, i) => i === index ? { ...check, label } : check))
       const field = (key, label, maxLength, multiline = false) => h('label', { className: 'tb-editField', key },
@@ -773,13 +893,27 @@ window.__ModuleLoader__.load({
         field('commander', 'roles.commander', 64),
         field('executor', 'roles.executor', 64),
         field('reviewer', 'roles.reviewer', 64)),
-      field('dependsOn', 'task.depends', 64),
+      h('fieldset', { className: 'tb-links', disabled: busy },
+        h('legend', null, t('v7.links')),
+        projectTasks.filter(other => other.id !== task.id).map(other => h('label', { key: other.id },
+          h('input', { type: 'checkbox', checked: links(draft.dependsOn).includes(other.id), onChange: event => {
+            const ids = new Set(links(draft.dependsOn))
+            if (event.target.checked) ids.add(other.id)
+            else ids.delete(other.id)
+            onChange('dependsOn', [...ids].join(', '))
+          } }), ' ' + other.id + ' · ' + other.title))),
+      field('files', 'v7.files', 4000, true),
+      h('p', { className: 'tb-hint' }, t('v7.pathHint')),
       ['autoTarget', 'reviewTarget'].map(key => h('label', { className: 'tb-editField', key },
         h('span', { className: 'tb-label' }, key === 'autoTarget' ? t('flow.autoTarget') : t('flow.reviewTarget')),
         h('select', { className: 'tb-input', name: key, value: draft[key], disabled: busy, onChange: e => onChange(key, e.target.value) },
           h('option', { value: '' }, t('flow.off')),
           draft[key] && !sessions.items.some(item => item.id === draft[key]) ? h('option', { value: draft[key] }, draft[key]) : null,
           sessions.items.map(item => h('option', { key: item.id, value: item.id }, sessionOptionLabel(item, t)))))),
+      h('label', { className: 'tb-editField' }, t('v7.rework'),
+        h('select', { name: 'reworkLimit', className: 'tb-input', disabled: busy, value: draft.reworkLimit,
+          onChange: e => onChange('reworkLimit', e.target.value) },
+          h('option', { value: '' }, t('flow.off')), h('option', { value: '1' }, '1'), h('option', { value: '2' }, '2'))),
       field('note', 'task.note', 4000, true),
       h('fieldset', { className: 'tb-editChecks', disabled: busy },
         h('legend', { className: 'tb-label' }, t('task.checks')),
@@ -846,7 +980,7 @@ window.__ModuleLoader__.load({
         })))
     }
 
-    function TaskCard({ task, onAudit, waiting, blocked, edit, onOpenEdit, onEditChange, onEditSave, onEditCancel, dispatch, sessions, onCycle, onToggleCheck, busyCheck, onOpenDispatch, onDispatchClose, onDispatchTarget, onDispatchNote, onDispatchSubmit, t }) {
+    function TaskCard({ task, projectTasks, clash, missingParents, onAudit, waiting, blocked, edit, onOpenEdit, onEditChange, onEditSave, onEditCancel, dispatch, sessions, onCycle, onToggleCheck, busyCheck, onOpenDispatch, onDispatchClose, onDispatchTarget, onDispatchNote, onDispatchSubmit, t }) {
       const checks = Array.isArray(task.checks) ? task.checks : []
       const progress = task.progress ?? { passed: 0, total: 0 }
       const locked = task.status === 'done'
@@ -858,6 +992,8 @@ window.__ModuleLoader__.load({
         [t('flow.autoTarget'), task.autoTarget],
         [t('flow.reviewTarget'), task.reviewTarget],
         [t('task.depends'), task.dependsOn],
+        [t('v7.files'), task.files],
+        [t('event.rework'), task.reworkLimit ? (task.reworkCount || 0) + '/' + task.reworkLimit : ''],
         [t('task.report'), task.agentAt ? new Date(task.agentAt).toLocaleString() : ''],
         [t('roles.commander'), task.commander],
         [t('roles.executor'), task.executor],
@@ -878,14 +1014,14 @@ window.__ModuleLoader__.load({
             className: 'tb-status',
             'data-status': task.status,
             title: t('task.toggle'),
-            disabled: task.status === 'review' || (!locked && waiting) || task.awaitingAck === true,
+            disabled: task.status === 'review' || (task.status === 'todo' && !!clash) || (!locked && waiting) || task.awaitingAck === true,
             'aria-label': `${t('task.toggle')} · ${label ?? 'TODO'}`,
             onClick: () => onCycle(task),
           }, label ?? 'TODO'),
           task.status === 'review' ? h('button', { type: 'button', className: 'tb-primary', disabled: waiting || blocked || missing || checks.some(c => !c.ok) || progress.passed < progress.total || Boolean(task.reviewTarget && task.audit?.status !== 'pass'), onClick: () => onCycle(task) }, t('task.approve')) : null,
           task.status === 'review' || task.status === 'doing' ? h('button', { type: 'button', className: 'tb-secondary', onClick: () => onCycle(task, 'todo') }, t('task.back')) : null,
           stale ? h('span', { className: 'tb-blocked' }, t('task.stale') + ' · ' + minutes + ' ' + t('task.min')) : null,
-          waiting ? h('span', { className: 'tb-blocked' }, t('task.waiting')) : task.dependsOn && task.status === 'todo' ? h('span', { className: 'tb-label' }, t('task.ready')) : null,
+          waiting ? h('span', { className: 'tb-blocked' }, t('task.waiting') + ' · ' + missingParents.join(', ')) : !clash && task.dependsOn && task.status === 'todo' ? h('span', { className: 'tb-label' }, t('task.ready')) : null,
           blocked ? h('span', { className: 'tb-blocked', title: t('task.blockedTitle') }, t('task.blocked')) : null,
           locked || edit ? null : h('button', {
             type: 'button',
@@ -898,7 +1034,7 @@ window.__ModuleLoader__.load({
             className: 'tb-go',
             title: t('task.goTitle'),
             'aria-label': `${t('task.goTitle')} · ${task.id}`,
-            disabled: locked || task.status === 'review' || waiting || dispatch !== null && dispatch !== undefined && dispatch.busy === true,
+            disabled: locked || !!clash || task.status === 'review' || waiting || dispatch !== null && dispatch !== undefined && dispatch.busy === true,
             onClick: () => onOpenDispatch(task),
           }, t('task.go'))),
         meta.length === 0 ? null : h('div', { className: 'tb-meta' },
@@ -928,12 +1064,15 @@ window.__ModuleLoader__.load({
           })),
         typeof task.note === 'string' && task.note !== '' ? h('p', { className: 'tb-note' }, task.note) : null,
         task.status === 'review' && missing ? h('p', { className: 'tb-hint' }, t('event.missing')) : null,
+        clash ? h('p', { role: 'alert', className: 'tb-note' }, t('v7.conflicts') + ' · ' + clash + ' · ' + t('v7.action')) : null,
+        task.reworkPause ? h('p', { role: 'status' }, t('event.paused') + ' · ' + t(`v7.${task.reworkPause}`)) : null,
         h(TaskHistory, { task, t }),
         task.automation && task.automation.status !== 'sent' ? h('p', { role: 'alert' }, t('flow.autoTarget') + ' · ' + flowStatus(task.automation.status, t) + ' ' + (task.automation.error ?? '')) : null,
         task.audit ? h('p', { className: 'tb-note' }, t('flow.reviewTarget') + ' · ' + flowStatus(task.audit.status, t) + ' ' + (task.audit.evidence || task.audit.error || '')) : null,
         task.status === 'review' && task.reviewTarget && (!task.audit || task.audit.status === 'failed')
           ? h('button', { className: 'tb-secondary', onClick: () => onAudit(task) }, t('flow.request')) : null,
         edit ? h(TaskEditForm, {
+          projectTasks,
           sessions,
           task,
           edit,
@@ -1086,7 +1225,11 @@ window.__ModuleLoader__.load({
         live.current = true
         load()
         void loadSessions()
-        const timer = window.setInterval(() => { void load() }, POLL_MS)
+        let polls = 0
+        const timer = window.setInterval(() => {
+          void load()
+          if (++polls % 5 === 0) void loadSessions()
+        }, POLL_MS)
         const onFocus = () => { void load(); void loadSessions() }
         window.addEventListener('focus', onFocus)
         return () => {
@@ -1259,6 +1402,8 @@ window.__ModuleLoader__.load({
           autoTarget: task.autoTarget ?? '',
           reviewTarget: task.reviewTarget ?? '',
           dependsOn: task.dependsOn ?? '',
+          files: task.files ?? '',
+          reworkLimit: task.reworkLimit ?? '',
           note: task.note ?? '',
           checks: (task.checks ?? []).map(({ id, label }) => ({ id, label })),
         }
@@ -1454,37 +1599,40 @@ window.__ModuleLoader__.load({
         })
       const projectTasks = tasks.filter((entry) => project === null || entry.projectId === project.id)
       const quickDraft = quickDrafts[project?.id] ?? { title: '', ...initialTarget(projectRecipient(project?.id)) }
-      const openDecisions = decisions.filter((entry) => entry.status === 'open')
+      const openDecisions = projectDecisions.filter((entry) => entry.status === 'open')
       const activeProjects = projects.filter((entry) => entry.status === 'active')
       // A task is blocked while one of its open decisions still waits for a human.
       const blockedTaskIds = new Set(openDecisions
         .filter((entry) => typeof entry.taskId === 'string')
         .map((entry) => entry.taskId))
-      const blockedCount = tasks.filter((entry) => blockedTaskIds.has(entry.id)).length
+      const blockedCount = projectTasks.filter((entry) => blockedTaskIds.has(entry.id)).length
       const query = taskFilter.query.trim().toLowerCase()
       const filterActive = query !== '' || taskFilter.status !== 'all'
-      const completed = new Set(projectTasks.filter(task => task.status === 'done').map(task => task.id))
-      const waiting = task => Boolean(task.dependsOn && !completed.has(task.dependsOn))
+      const flow = projectFlow(projectTasks)
+      const waiting = task => flow.pending.get(task.id).length > 0
       const priority = task => {
         if (blockedTaskIds.has(task.id)) return 0
-        if (activity(task).stale || ['pending', 'failed'].includes(task.automation?.status)) return 1
+        if (flow.conflicts.has(task.id) || activity(task).stale || ['pending', 'failed'].includes(task.automation?.status)) return 1
         if (task.status === 'review') return 2
         if (task.status === 'done') return 5
         return waiting(task) ? 4 : 3
       }
       const matchesFilter = (task) => {
         const state = task.awaitingAck && task.status === 'doing' ? 'sent' : task.status
-        if (taskFilter.status === 'stale' && !activity(task).stale) return false
-        if (taskFilter.status === 'blocked' && !blockedTaskIds.has(task.id)) return false
-        if (taskFilter.status !== 'all' && taskFilter.status !== 'blocked' && taskFilter.status !== 'stale' && state !== taskFilter.status) return false
+        const matchesStatus = taskFilter.status === 'all' || taskFilter.status === state
+          || (taskFilter.status === 'conflicts' && flow.conflicts.has(task.id))
+          || (taskFilter.status === 'stale' && activity(task).stale)
+          || (taskFilter.status === 'blocked' && blockedTaskIds.has(task.id))
+        if (!matchesStatus) return false
         if (query === '') return true
         const labels = Array.isArray(task.checks) ? task.checks.map((check) => check.label) : []
-        return [task.id, task.title, task.note, ...labels]
+        return [task.id, task.title, task.note, task.files, ...labels]
           .filter((value) => typeof value === 'string')
           .join('\n').toLowerCase().includes(query)
       }
       const visibleTasks = projectTasks.filter(matchesFilter).sort((a, b) => priority(a) - priority(b))
       const summary = [
+        t('v7.conflicts') + ' ' + flow.conflicts.size,
         t('task.review') + ' ' + projectTasks.filter(task => task.status === 'review').length,
         t('task.stale') + ' ' + projectTasks.filter(task => activity(task).stale).length,
         `${t('summary.projects')} ${projects.length}`,
@@ -1582,6 +1730,12 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'tb-label' }, t('section.currentTask')),
                 h('span', { className: 'tb-mono' }, project.currentTask))
               : null),
+          project === null ? null : h(TeamPanel, {
+            tasks: projectTasks, sessions: sessionsState, flow, t, target: quickDraft.target,
+            onReload: () => { void loadSessions() },
+            onChoose: target => setQuickDrafts(previous => ({ ...previous, [project.id]: { ...quickDraft, target, targetLost: false } })),
+            onFind: id => setTaskFilter({ query: id, status: 'all' }),
+          }),
           project === null ? null : h(MemoryPanel, { key: project.id, project, tasks: projectTasks, decisions: projectDecisions, call, acceptBoard, t }),
           project === null ? null : h(QuickTaskForm, {
             draft: quickDraft, sessions: sessionsState, busy: quickBusy,
@@ -1643,6 +1797,7 @@ window.__ModuleLoader__.load({
                 ['doing', t('filter.doing')],
                 ['review', t('task.review')],
                 ['stale', t('task.stale')],
+                ['conflicts', t('v7.conflicts')],
                 ['done', t('filter.done')],
               ].map(([value, label]) => h('option', { key: value, value }, label))),
               filterActive ? h('button', {
@@ -1692,6 +1847,7 @@ window.__ModuleLoader__.load({
                     acceptBoard(result.board)
                   } catch (error) { setNotice({ tone: 'error', message: error.message }) }
                 },
+                projectTasks, clash: flow.conflicts.get(task.id), missingParents: flow.pending.get(task.id),
                 waiting: waiting(task),
                 blocked: blockedTaskIds.has(task.id),
                 edit: taskEdits[task.id],

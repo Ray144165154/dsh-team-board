@@ -319,6 +319,92 @@ try {
   check('reopening preserves original snapshot and resets checks', snapshot.note === 'verified result' &&
     snapshot.run.id === secondRun && snapshot.checks.every(c => c.ok) && reopened.progress.passed === 0 &&
     reopened.history.some(e => e.type === 'reopened') && reopened.history.some(e => e.type === 'ack'))
+
+  // 0.7: fan-in, overlapping work, independent review and bounded retries.
+  const edit = (taskId, data) => h.rpc('upsertTask', { taskId, ...data })
+  const lookup = async taskId => (await h.rpc('state')).value.board.tasks.find(t => t.id === taskId)
+  const prepare = async t => {
+    assert.ok((await edit(t.id, { note: 'result-' + t.id, checks: ['A'], doneChecks: ['A'] })).ok)
+    assert.ok((await change(t.id, 'doing')).ok)
+    assert.ok((await change(t.id, 'review')).ok)
+  }
+  const left = await create('left')
+  const right = await create('right')
+  const merge = await create('merge', left.id + '，' + right.id + ', ' + left.id)
+  check('canonical, deduplicated dependencies', merge.dependsOn === left.id + ', ' + right.id)
+  const deep = await create('deep', merge.id)
+  check('indirect cycle in second branch blocked', !(await edit(right.id, { dependsOn: left.id + ',' + deep.id })).ok)
+  await configure(merge.id, 'worker')
+  await prepare(left)
+  await prepare(right)
+  const startMerge = inbox.length
+  await change(left.id, 'done')
+  check('partial fan-in waits, including manual GO', !(await dispatch(merge.id)).ok && inbox.length === startMerge)
+  await Promise.all([change(right.id, 'done'), change(right.id, 'done')])
+  check('last approval sends once with both results', inbox.length === startMerge + 1 &&
+    [left, right].every(t => inbox.at(-1).content[0].text.includes('result-' + t.id)))
+  await change(left.id, 'todo')
+  check('reopened ancestor blocks new work', !(await dispatch(merge.id)).ok)
+  const writer = await create('writer')
+  const competitor = await create('competitor')
+  check('reject paths outside project', !(await edit(writer.id, { files: '../secret' })).ok &&
+    !(await edit(writer.id, { files: '/etc/config' })).ok)
+  await edit(writer.id, { files: './src/App.tsx\nsrc/App.tsx' })
+  await edit(competitor.id, { files: 'src\\App.tsx' })
+  const raceStart = inbox.length
+  const race = await Promise.all([dispatch(writer.id), dispatch(competitor.id)])
+  check('only one overlapping writer is dispatched', race[0].ok && !race[1].ok && inbox.length === raceStart + 1)
+  check('manual status cannot bypass conflict', !(await change(competitor.id, 'doing')).ok)
+  await change(writer.id, 'todo')
+  check('released file becomes available', (await dispatch(competitor.id)).ok)
+  const trigger = await create('trigger')
+  const held = await create('held', trigger.id)
+  await edit(held.id, { autoTarget: 'worker', files: 'src/App.tsx' })
+  await prepare(trigger)
+  const holdStart = inbox.length
+  await change(trigger.id, 'done')
+  const heldResult = await lookup(held.id)
+  check('automatic file conflict cancels send and records a reason', inbox.length === holdStart &&
+    heldResult.status === 'todo' && !heldResult.autoTarget && heldResult.history.at(-1).type === 'conflict')
+
+  const fix = await create('fix')
+  check('limit requires reviewer and cannot exceed two', !(await edit(fix.id, { reworkLimit: '1' })).ok &&
+    !(await edit(fix.id, { reworkLimit: '3', reviewTarget: 'reviewer' })).ok)
+  await edit(fix.id, { reviewTarget: 'reviewer', reworkLimit: '2' })
+  const perform = (taskId, data, sender = agent) => h.tools.get('collab_task_upsert').execute({ taskId, ...data }, { agent: sender })
+  const handIn = task => perform(task.id, { runId: task.run.id, status: 'review', checks: ['verify'], doneChecks: ['verify'], note: 'result' })
+  const reject = task => perform(task.id, { reviewId: task.audit.id, verdict: 'changes', evidence: 'correct-case-42' }, reviewer)
+  let attempt = (await dispatch(fix.id)).value.task
+  for (let n = 1; n <= 2; n++) {
+    const oldRun = attempt.run.id
+    const submitted = (await handIn(attempt)).task
+    const startRetry = inbox.length
+    attempt = (await reject(submitted)).task
+    check('bounded retry ' + n + ' uses fresh ID, original worker and cleared checks',
+      attempt.reworkCount === n && attempt.run.id !== oldRun && attempt.run.sessionId === 'worker' &&
+      attempt.awaitingAck && attempt.progress.passed === 0 && !attempt.audit &&
+      inbox.length === startRetry + 1 && inbox.at(-1).content[0].text.includes('correct-case-42'))
+    await assert.rejects(() => reject(submitted), /outdated/)
+    await assert.rejects(() => perform(fix.id, { runId: oldRun, note: 'late' }), /runId/)
+    h = await host()
+  }
+  const third = (await handIn(attempt)).task
+  const stop = inbox.length
+  const paused = (await reject(third)).task
+  check('limit survives restart and prevents third retry', paused.reworkPause === 'limit' &&
+    paused.status === 'review' && inbox.length === stop && !(await change(fix.id, 'done')).ok)
+  const manual = await create('manual')
+  await configure(manual.id, '', 'reviewer')
+  const manualReview = (await handIn((await dispatch(manual.id)).value.task)).task
+  const manualStart = inbox.length
+  await reject(manualReview)
+  check('automatic rework off by default', inbox.length === manualStart)
+  const blockedFix = await create('blocked fix')
+  await edit(blockedFix.id, { reviewTarget: 'reviewer', reworkLimit: '1' })
+  const blockedSubmission = (await handIn((await dispatch(blockedFix.id)).value.task)).task
+  await ask({ taskId: blockedFix.id, runId: blockedSubmission.run.id, title: 'hold' })
+  const decisionStart = inbox.length
+  check('open decision pauses automatic rework', (await reject(blockedSubmission)).task.reworkPause === 'decision' && inbox.length === decisionStart)
   console.log(`\n${checks} BOARD RULE CHECKS PASSED`)
 } finally {
   await fs.rm(home, { recursive: true, force: true })
