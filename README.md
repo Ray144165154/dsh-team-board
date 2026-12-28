@@ -10,6 +10,42 @@
 
 [安装使用](#安装使用) · [工具与接口](docs/reference.md) · [真机验证](docs/verification-2026-12-15.md) · [更新日志](CHANGELOG.md)
 
+## 0.9.2 复核检查
+
+打开「查看成果」即可阅读复核员提交的证据。对已配置独立复核的待验收任务，点击「重新检查」会向原复核会话发送新请求，可能产生模型费用。无需修改标题或重派执行员。旧结论失效，旧回复不能覆盖新一轮复核。正在等待回复时不能重复发送。
+
+- 后台核对执行备注和复核证据中的基本四则运算、括号、有限小数和连续等式。请每行写一个完整等式。
+- 对代码测试可提供 TAP 汇总、失败数或退出码。插件核对这些记录是否存在失败或计数矛盾，不会执行命令，也无法证明测试真实运行。
+- 如果复核员表示通过但证据有冲突，界面显示异常及预期值，后台拒绝验收。复核员算错时可直接重新检查。执行结果有误时应先修正结果。
+- 仅检查能识别的片段。单位、文字推理、变量、近似值和复杂公式仍需人工确认。计数表示核对的等号和测试记录数量，不代表独立测试数量。旧验收快照不会被追溯改写。
+
+## 0.9.1 简洁模式
+
+首次打开协作台默认进入简洁模式。顶部可以切换专业模式，偏好保存在本机。两种模式共用项目、工作进度和结果，在当前页面切换时保留输入草稿。
+
+1. 选择当前项目，或点「新建工作」新建一个项目。
+2. 写下想要的结果，确认接收任务的 AI 对话，再点「开始工作」。若没有可用对话，先在 DSH 新建会话并发送一条消息，再回到协作台刷新。
+3. 在「需要你决定」回复问题，在「工作进度」查看当前状态。在「查看成果」检查结果和复核意见，符合条件后可以确认完成。
+
+每次开始工作会给选中的对话发送一项任务及项目共享记忆，可能产生模型费用。自动拆分和自动组队尚未提供。需要设置任务依赖、安排独立复核或恢复归档时，切换到专业模式。
+
+## 0.9.0 项目成果
+
+在协作台选择项目，顶部的「项目成果」显示完成数和最近一份提交。可切换任务，展开「验收清单与复核意见」查看证据。「待处理」列出未完成的任务和待拍板事项。
+
+- 已验收任务展示最近一次验收快照。旧任务没有快照时，显示当前备注并标明来源。待验收的提交使用当前记录。
+- 「导出成果报告」生成当前项目的 Markdown 文件，包含所有提交、复核结论和待处理事项，不受任务列表筛选影响。报告可能含项目资料，分享前请检查。
+- 本版只展示文字和验收记录，不收集文件附件。任务声明的文件路径只用于冲突检查。
+
+## 0.8 项目管理
+
+- 在任务区切换列表和四列看板，保留当前筛选。用任务卡按钮推进状态。
+- 在项目记忆中填写目标、约束、已定事项和风险。派发与复核会带上这些内容，请勿填写密钥。
+- 展开「项目管理与用量」，按任务填写累计 Token 数和费用（人民币分）。再次保存会替换该任务的数字，项目合计仅统计手动登记值。
+- 归档前先处理进行中、待验收、自动派发和待决策事项。归档会自动备份，后续可解除归档。
+- 「查看备份」可将快照恢复为新项目，原项目保留。未完成任务退回待办，清除派发和复核绑定。备份保存在 `$DSH_HOME/team-board/backups/`，包含本地项目资料，请妥善保管。此功能需要原看板仍能打开。
+- 若界面提示版本不一致，请完全退出 DSH 后重新打开。0.8 已通过 Desktop 冒烟和双会话回归测试。
+
 ## 0.7 多任务协作
 
 例如，先建「界面」「接口」两张开发卡，再建「联调」卡。在联调卡点「编辑任务」，勾选两张开发卡作为前置任务，选择自动派发目标。两张开发卡都验收后，联调会话才会收到任务和两份结果。执行前也会检查间接依赖。若上游重新打开，面板会标出未完成的前置任务，已经投递的会话不会被自动停止。
@@ -90,7 +126,7 @@ sequenceDiagram
 
 ## 安装使用
 
-需要先安装 **DeepSeek Harness（DSH）Desktop**。0.7.0 已在 **DSH 0.3.0-rc.2**（macOS）上验证，清单以 `engines.dsh: "^0.3.0-rc.1"` 声明兼容范围；0.2.2 系列的验证属于旧版本记录，不在本版本的支持范围内。
+当前协作台 **0.9.2** 的清单声明 `engines.dsh: "^0.4.0-rc.1"`，已在 macOS ARM64 的 **DeepSeek Harness Desktop 0.4.0-rc.1** 完整重启后验证。此前面向 0.3 系列打包的旧版 0.9.1 安装包仍使用旧声明。安装前请核对解压目录中的 `package.json`，不要只看文件名。
 
 升级后请完全退出并重启 Desktop，再刷新协作台。只刷新页面可能导致旧版后台拒绝保存新增字段。详见[双会话真机验证](docs/verification-2026-12-15.md)。旧版本的一句话创建、派发、刷新恢复和进度展示另在 **0.2.2-rc.5 Web** 临时实例中验证通过，见[历史验证记录](docs/verification-2026-12-01.md)。
 
@@ -125,6 +161,7 @@ Windows 路径示例为 `C:\Users\你的用户名\Projects\dsh-team-board`。安
 
 | 平台 | 当前证据 | 尚未覆盖 |
 | --- | --- | --- |
+| macOS ARM64 | DSH 0.4.0-rc.1 冷启动、简洁与专业模式、历史验收、看板、备份列表、报告导出、真实双会话异常拦截和二次复核 | 长时间并行开发 |
 | macOS | DSH 0.3.0-rc.2 双会话验证多任务依赖、自动返工、Agent 管理和文件冲突 | 长时间并行开发 |
 | Windows | 三平台 CI 中的 Windows 检查通过；实现未使用 macOS 专属接口 | DSH 真机界面和完整投递流程 |
 | Linux | 三平台 CI 中的 Linux 检查通过；实现未使用 macOS 专属接口 | DSH 真机界面和完整投递流程 |
@@ -172,7 +209,7 @@ Windows / Linux 在实现上具备跨平台基础，但模拟测试通过不能�
 ## 当前边界
 
 - 面向本地单人使用，没有多人权限管理、完整修改审计或撤销。
-- 页面支持新建项目、编辑任务、改任务状态和勾验收项。项目和任务的删除与归档尚未实现。
+- 页面支持新建项目、编辑任务、改任务状态和勾验收项。支持项目归档，暂不支持删除项目、删除任务或单独归档任务。
 - GO 只能派发到已打开的会话，不会替你新建会话、选择模型或切换工作目录。
 - 页面约每 6 秒刷新一次，切回窗口也会刷新；尚未使用实时推送。
 - 项目总数和进行中的项目数为全局统计，任务和决策统计按所选项目显示。
@@ -204,7 +241,7 @@ node test/verify-board-rules.mjs
 
 Collab Board is a DeepSeek Harness plugin for one person coordinating several AI agents. It brings tasks, acceptance checks and human decisions into a shared sidebar panel. Dispatch a task to an open session with GO, answer a decision card, or send a message directly to a chosen session.
 
-Three agent tools read the board, update tasks and ask for human decisions. State is stored in a local JSON file. The plugin adds no runtime dependencies or build step and relies on DSH services. Version 0.7.0 targets DSH `^0.3.0-rc.1`. It supports multi-task dependencies, opt-in review retries and conflict checks for declared file paths.
+Three agent tools read the board, update tasks and ask for human decisions. State is stored in a local JSON file. The plugin adds no runtime dependencies or build step and relies on DSH services. Version 0.9.2 targets DSH `^0.4.0-rc.1`. It supports multi-task dependencies, opt-in review retries and conflict checks for declared file paths.
 
 </details>
 

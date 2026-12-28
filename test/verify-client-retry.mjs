@@ -15,14 +15,14 @@ const board = {
   tasks: [{ id: 'T-1', projectId: 'P-1', title: 'Task', status: 'todo', checks: [] }],
 }
 let serial = 0
-function page(call, rpcCall, initialBoard = board) {
+function page(call, rpcCall, initialBoard = board, browser = {}) {
   const hooks = []
   let cursor = 0
   const React = {
     createElement(type, props, ...children) { return { type, props: props ?? {}, children } },
     useState(initial) {
       const index = cursor++
-      if (!(index in hooks)) hooks[index] = index === 0 ? { phase: 'ready', board: initialBoard, error: null } : initial
+      if (!(index in hooks)) hooks[index] = index === 0 ? { phase: 'ready', board: initialBoard, error: null } : typeof initial === 'function' ? initial() : initial
       return [hooks[index], value => { hooks[index] = typeof value === 'function' ? value(hooks[index]) : value }]
     },
     useRef(initial) {
@@ -34,8 +34,8 @@ function page(call, rpcCall, initialBoard = board) {
   }
   let plugin, Component, injectedCall
   vm.runInNewContext(source, {
-    window: { __ModuleLoader__: { load: config => { plugin = config.factory(() => React) } }, sessionStorage, crypto: { randomUUID: () => `client-${++serial}` } },
-    document: {},
+    window: { localStorage: browser.preferences ?? { getItem: () => 'pro' }, __ModuleLoader__: { load: config => { plugin = config.factory(() => React) } }, sessionStorage, crypto: { randomUUID: () => `client-${++serial}` } },
+    document: {}, ...browser,
   })
   plugin.apply({
     locale: { bind: () => key => key },
@@ -467,3 +467,123 @@ overview('TaskCard', 'TaskEditForm', node => node.props?.name === 'reworkLimit')
 assert.equal(overview('TaskCard').edit.draft.reworkLimit, '2')
 console.log('  ok   dependency navigation, multi-select, conflicting GO and rework controls')
 console.log('\nCLIENT RETRY / SNAPSHOT / RPC / EDITING / QUICK ENTRY CHECKS PASSED')
+
+const managementCalls = []
+const management = page(async (method, input) => {
+  managementCalls.push({ method, input })
+  return { name: '1700000000000-backup.json' }
+})
+const buttonWith = key => node => node.type === 'button' && node.children.includes(key)
+management(buttonWith('v8.columns')).onClick()
+assert.ok(management('tb-columns'))
+assert.ok(management('TaskCard'))
+management(buttonWith('v8.rows')).onClick()
+assert.equal(management('tb-columns'), undefined)
+await management('ProjectTools', buttonWith('v8.backup')).onClick()
+assert.equal(managementCalls[0].method, 'projectAction')
+assert.equal(managementCalls[0].input.action, 'backup')
+assert.ok(management('ProjectTools', buttonWith('v8.restore')))
+const archived = page(null, null, { ...board, projects: [{ ...board.projects[0], archivedAt: '2026-01-01' }] })
+assert.equal(archived('TaskCard'), undefined)
+assert.ok(archived('ProjectTools', buttonWith('v8.unarchive')))
+console.log('KANBAN / BACKUP / ARCHIVE CLIENT CHECKS PASSED')
+
+assert.ok(management('ProjectTools', buttonWith('v8.saveUsage')))
+
+const preview = page(null, null, { ...board, tasks: [
+  { ...board.tasks[0], status: 'done', note: 'changed', history: [
+    { type: 'approved', at: '2026-01-01', snapshot: { title: 'Old', note: 'obsolete' } },
+    { type: 'approved', at: '2026-01-02', snapshot: { title: 'Sum', note: '4016', audit: { evidence: 'verified' } } },
+  ] },
+  { ...board.tasks[0], id: 'T-2', status: 'review', note: 'pending' },
+  { ...board.tasks[0], id: 'T-3', projectId: 'P-2', status: 'done', note: 'other' },
+] })
+const resultHas = text => preview('ProjectResults', node => node.children.flat(Infinity).includes(text))
+assert.ok(resultHas('4016'))
+assert.ok(resultHas('verified'))
+assert.equal(resultHas('changed'), undefined)
+assert.equal(resultHas('obsolete'), undefined)
+assert.equal(preview('ProjectResults', node => node.props.value === 'T-3'), undefined)
+preview('ProjectResults', node => node.type === 'select').onChange({ target: { value: 'T-2' } })
+assert.ok(resultHas('pending'))
+assert.equal(resultHas('verified'), undefined)
+assert.ok(page(null)('ProjectResults', 'tb-hint'))
+console.log('PROJECT RESULTS PREVIEW CHECKS PASSED')
+
+let report, filename
+const reportPage = page(null, null, {
+  ...board,
+  decisions: [{ id: 'D-1', projectId: 'P-1', status: 'open', title: 'Choose next step' }],
+  tasks: [
+    { ...board.tasks[0], note: 'private draft' },
+    { ...board.tasks[0], id: 'T-2', status: 'done', note: 'legacy' },
+    { ...board.tasks[0], id: 'T-3', status: 'done', note: 'edited later', history: [
+      { type: 'approved', snapshot: { title: 'Sum', note: '4016', checks: [{ label: 'verified', ok: true }],
+        audit: { status: 'pass', evidence: 'inverse' } } },
+    ] },
+    { ...board.tasks[0], id: 'T-4', status: 'review', note: 'pending' },
+    { ...board.tasks[0], id: 'T-5', projectId: 'P-2', status: 'done', note: 'unrelated' },
+  ],
+}, {
+  Blob, URL: { createObjectURL(blob) { report = blob }, revokeObjectURL() {} },
+  document: { createElement() { return { click() { filename = this.download } } } },
+  setTimeout: fn => fn(),
+})
+reportPage('ProjectResults', buttonWith('results.export')).onClick()
+assert.equal(filename, 'P-1-results.md')
+const markdown = await report.text()
+for (const value of ['2/4', 'Choose next step', 'T-1', 'results.legacy', '4016', '[x] verified', 'inverse', 'pending'])
+  assert.ok(markdown.includes(value), value)
+assert.doesNotMatch(markdown, /unrelated|private draft|edited later/)
+console.log('PROJECT RESULTS EXPORT CHECKS PASSED')
+
+const prefs = new Map()
+const preferences = { getItem: k => prefs.get(k), setItem: (k, v) => prefs.set(k, v) }
+const homeBoard = { ...board, projects: [...board.projects, { id: 'P-2', name: 'Second' },
+  { id: 'P-3', name: 'Archived', archivedAt: '2026-01-01' }] }
+const home = page(null, null, homeBoard, { preferences })
+assert.ok(home('tb-home'))
+assert.equal(home('TaskCard'), undefined)
+assert.equal(home(node => node.type === 'option' && node.props.value === 'P-3'), undefined)
+assert.equal(home('QuickTaskForm', node => node.props.type === 'submit').disabled, true)
+home('QuickTaskForm').onTitle('draft')
+const pick = () => home(node => node.props['aria-label'] === 'home.pick')
+pick().onChange({ target: { value: 'P-2' } })
+assert.equal(home('QuickTaskForm').draft.title, '')
+pick().onChange({ target: { value: 'P-1' } })
+home(buttonWith('home.pro')).onClick()
+assert.ok(home('TaskCard'))
+assert.equal(home('QuickTaskForm').draft.title, 'draft')
+assert.equal(page(null, null, homeBoard, { preferences })('tb-home'), undefined)
+home(buttonWith('home.simple')).onClick()
+assert.equal(home('QuickTaskForm').draft.title, 'draft')
+assert.ok(page(null, null, homeBoard, { preferences })('tb-home'))
+const noStorage = page(null, null, board, { preferences: {
+  getItem() { throw Error('blocked') }, setItem() { throw Error('blocked') },
+} })
+assert.ok(noStorage('tb-home'))
+noStorage(buttonWith('home.pro')).onClick()
+assert.ok(noStorage('TaskCard'))
+const blank = page(null, null, { tasks: [], projects: [], decisions: [] }, { preferences })
+assert.equal(blank('QuickTaskForm'), undefined)
+assert.ok(blank(buttonWith('home.create')))
+const reviewCalls = []
+const simpleReview = status => page(async (method, payload) => {
+  reviewCalls.push({ method, payload })
+  return { board }
+}, null, { ...board, tasks: [{ ...board.tasks[0], status: 'review', reviewTarget: 'reviewer',
+  checks: [{ label: 'test', ok: true }], note: 'ready', audit: { status }, updatedAt: '2026-01-01' }] }, { preferences })
+assert.equal(simpleReview('changes')('ProjectResults', buttonWith('home.done')), undefined)
+await simpleReview('pass')('ProjectResults', buttonWith('home.done')).onClick()
+assert.equal(reviewCalls[0].method, 'setTaskStatus')
+assert.equal(reviewCalls[0].payload.status, 'done')
+assert.equal(reviewCalls[0].payload.expectedAt, '2026-01-01')
+console.log('SIMPLE HOME / MODE SWITCH / APPROVAL CHECKS PASSED')
+
+const conflict = simpleReview('invalid')
+assert.equal(conflict('ProjectResults', buttonWith('home.done')), undefined)
+await conflict('ProjectResults', buttonWith('verify.retry')).onClick()
+assert.equal(reviewCalls.at(-1).method, 'requestAudit')
+assert.equal(reviewCalls.at(-1).payload.expectedAt, '2026-01-01')
+assert.equal(simpleReview('sent')('ProjectResults', buttonWith('verify.retry')), undefined)
+console.log('RECHECK CLIENT CHECKS PASSED')

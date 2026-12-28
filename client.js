@@ -17,6 +17,72 @@ window.__ModuleLoader__.load({
 
     const zh = {
       $locale: 'zh',
+      'event.invalid': '复核证据异常',
+      'verify.retry': '重新检查',
+      'verify.expected': '应为',
+      'verify.review': '复核员',
+      'verify.result': '执行员',
+      'verify.manual': '没有可自动核对的记录，请人工确认。',
+      'verify.count': '已核对等式 / 测试记录',
+      'verify.skip': '未识别的等式需人工检查',
+      'verify.limits': '仅核对所列数据，未运行代码。',
+      'verify.alert': '发现证据冲突，请修正后重新检查。',
+      'verify.report': '复核证据',
+      'verify.change': '复核要求修改，尚不能验收。',
+      'home.simple': '简洁模式',
+      'home.pro': '专业模式',
+      'home.hero': '今天，想让 AI 帮你做什么？',
+      'home.hint': '描述想要的结果，选择 AI 对话后开始。对话会收到本项目的共享记忆。',
+      'home.placeholder': '例如，帮我把读书笔记整理成一份五分钟的演讲稿',
+      'home.start': '开始工作',
+      'home.who': '交给哪个 AI？',
+      'home.choose': '选择对话',
+      'home.none': '先在左侧新建会话，发一条消息，再回到这里刷新。',
+      'home.decide': '需要你决定',
+      'home.review': '等你检查',
+      'home.waiting': '等待接单',
+      'home.progress': '工作进度',
+      'home.empty': '还没有工作记录，写下第一件想做的事吧。',
+      'home.new': '给这项工作起个名字',
+      'home.create': '新建工作',
+      'home.saved': '已发送，请在下方查看进度。',
+      'home.results': '查看成果',
+      'home.detail': '管理任务',
+      'home.done': '确认完成',
+      'home.issues': '请先在专业模式中补齐验收记录或处理待决事项。',
+      'home.pick': '当前项目',
+      'home.first': '先给这项工作起个名字',
+      'home.overview': '工作台',
+      'results.done': '已完成',
+      'results.open': '待处理',
+      'results.decision': '待拍板',
+      'results.export': '导出成果报告',
+      'results.noAudit': '未记录独立复核',
+      'results.todo': '待办',
+      'results.doing': '进行中',
+      'results.title': '项目成果',
+      'results.empty': '暂无成果。任务提交验收后，结果会显示在这里。',
+      'results.choose': '选择任务成果',
+      'results.missing': '未记录结果正文',
+      'results.evidence': '验收清单与复核意见',
+      'results.legacy': '已完成 · 无验收快照',
+      'v8.goals': '目标',
+      'v8.constraints': '约束',
+      'v8.decisions': '已定事项',
+      'v8.risks': '风险',
+      'v8.tools': '项目管理与用量',
+      'v8.saveUsage': '保存用量',
+      'v8.usage': '手动登记任务累计用量（Token / 人民币分）',
+      'v8.archive': '归档并备份',
+      'v8.unarchive': '解除归档',
+      'v8.backup': '立即备份',
+      'v8.list': '查看备份',
+      'v8.restore': '恢复为新项目',
+      'v8.empty': '暂无备份',
+      'v8.columns': '看板视图',
+      'v8.rows': '列表视图',
+      'v8.version': '界面 0.9.2 与后台版本不匹配，请完全退出并重启 DSH。',
+      'v8.cost': '费用（分）',
       'v7.team': 'Agent 管理',
       'v7.graph': '任务依赖图',
       'v7.use': '设为本次收件人',
@@ -202,6 +268,72 @@ window.__ModuleLoader__.load({
 
     const en = {
       $locale: 'en',
+      'event.invalid': 'Review evidence conflict',
+      'verify.retry': 'Recheck',
+      'verify.expected': 'Expected',
+      'verify.review': 'Reviewer',
+      'verify.result': 'Worker',
+      'verify.manual': 'No automatic checks available. Check manually.',
+      'verify.count': 'Equations / test records checked',
+      'verify.skip': 'Some expressions need manual review',
+      'verify.limits': 'Only supplied data checked. No code executed.',
+      'verify.alert': 'Resolve conflicts before approval.',
+      'verify.report': 'Review evidence',
+      'verify.change': 'Changes requested before approval.',
+      'home.simple': 'Simple',
+      'home.pro': 'Pro',
+      'home.hero': 'What would you like AI to do today?',
+      'home.hint': 'Describe the result and choose a chat. It will receive this project’s shared memory.',
+      'home.placeholder': 'For example, turn my reading notes into a five-minute talk',
+      'home.start': 'Start work',
+      'home.who': 'AI chat',
+      'home.choose': 'Choose a chat',
+      'home.none': 'Start a chat in the sidebar, send a message, then refresh here.',
+      'home.decide': 'Your decisions',
+      'home.review': 'Ready to check',
+      'home.waiting': 'Awaiting pickup',
+      'home.progress': 'Progress',
+      'home.empty': 'Describe your first task above to get started.',
+      'home.new': 'Name this project',
+      'home.create': 'New project',
+      'home.saved': 'Sent. Follow progress below.',
+      'home.results': 'View results',
+      'home.detail': 'Manage tasks',
+      'home.done': 'Confirm completion',
+      'home.issues': 'Finish the review or resolve open issues in Pro mode.',
+      'home.pick': 'Current project',
+      'home.first': 'Name your first project',
+      'home.overview': 'Workspace',
+      'results.done': 'Completed',
+      'results.open': 'Open items',
+      'results.decision': 'Open decisions',
+      'results.export': 'Export results',
+      'results.noAudit': 'No independent review recorded',
+      'results.todo': 'To do',
+      'results.doing': 'In progress',
+      'results.title': 'Project results',
+      'results.empty': 'Results appear here when a task is submitted for review.',
+      'results.choose': 'Choose a task result',
+      'results.missing': 'No result text recorded',
+      'results.evidence': 'Checklist and review evidence',
+      'results.legacy': 'Done · No approval snapshot',
+      'v8.goals': 'Goals',
+      'v8.constraints': 'Constraints',
+      'v8.decisions': 'Decisions',
+      'v8.risks': 'Risks',
+      'v8.tools': 'Project and usage',
+      'v8.saveUsage': 'Save usage',
+      'v8.usage': 'Enter task totals (tokens / CNY cents)',
+      'v8.archive': 'Archive and back up',
+      'v8.unarchive': 'Unarchive',
+      'v8.backup': 'Back up now',
+      'v8.list': 'Browse backups',
+      'v8.restore': 'Restore as new project',
+      'v8.empty': 'No backups',
+      'v8.columns': 'Kanban',
+      'v8.rows': 'List',
+      'v8.version': 'UI 0.9.2 and host versions differ. Quit and restart DSH.',
+      'v8.cost': 'Cost (CNY cents)',
       'v7.team': 'Agents',
       'v7.graph': 'Task dependencies',
       'v7.use': 'Use for next task',
@@ -391,6 +523,23 @@ window.__ModuleLoader__.load({
 
     const CSS = String.raw`
 .tb-page { height: 100%; min-height: 0; overflow: auto; box-sizing: border-box; padding: 26px clamp(16px, 4vw, 48px) 48px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); font: inherit; }
+.tb-mode { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:22px; }
+.tb-modeGroup { display:inline-flex; border-radius:10px; background:var(--dsw-alias-bg-layer-2); padding:3px; }
+.tb-modeGroup button { border:0; background:transparent; }
+.tb-modeGroup [aria-pressed=true] { background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-brand-primary); font-weight:600; }
+.tb-home { max-width:820px; margin:auto; overflow-wrap:anywhere; }
+.tb-home h1 { font-size:clamp(22px,3.5vw,32px); margin:0 0 10px; line-height:1.35; }
+.tb-home .tb-quick { padding:clamp(14px,3vw,26px); border-radius:18px; background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-brand-primary) 7%,var(--dsw-alias-bg-layer-1)),var(--dsw-alias-bg-layer-1)); }
+.tb-home .tb-quick textarea { margin-top:16px; min-height:104px; padding:14px; font-size:16px; line-height:1.6; }
+.tb-home .tb-quick .tb-field { flex:1 1 200px; }
+.tb-home .tb-select { min-width:0; max-width:100%; }
+.tb-home .tb-projectPick { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
+.tb-projectPick .tb-select { flex:1 1 140px; }
+.tb-home .tb-sectionTitle { margin:22px 0 12px; }
+.tb-home progress { width:100%; accent-color:var(--dsw-alias-brand-primary); height:9px; display:block; margin:12px 0; }
+.tb-home .tb-line { display:flex; gap:12px; align-items:baseline; justify-content:space-between; padding:10px 0; border-top:1px solid var(--dsw-alias-border-l1); }
+.tb-home .tb-line span:last-child { flex-shrink:0; font-size:13px; color:var(--dsw-alias-brand-primary); }
+.tb-home summary { cursor:pointer; }
 .tb-inner { max-width: 940px; margin: 0 auto; }
 .tb-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .tb-title { margin: 0; font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: .2px; }
@@ -447,6 +596,14 @@ window.__ModuleLoader__.load({
 .tb-answer { margin-top: 10px; padding: 10px 12px; border-left: 2px solid var(--dsw-alias-state-success-primary); border-radius: 0 8px 8px 0; background: var(--dsw-alias-bg-layer-2); }
 .tb-answer p { margin: 4px 0 0; font-size: 13px; line-height: 21px; }
 
+.tb-columns { display:grid; grid-template-columns:repeat(4,minmax(285px,1fr)); gap:12px; overflow-x:auto; padding-bottom:10px; }
+.tb-columns section { min-width:0; overflow-wrap:anywhere; }
+.tb-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
+.tb-tools input { max-width:135px; }
+.tb-results { overflow-wrap:anywhere; min-width:0; }
+.tb-results select { max-width:100%; margin:8px 0; }
+.tb-resultText { white-space:pre-wrap; font-size:16px; line-height:1.65; max-height:45vh; overflow:auto; margin:10px 0; user-select:text; }
+.tb-results summary { cursor:pointer; }
 .tb-task { margin-bottom: 10px; padding: 14px 16px 16px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }
 .tb-taskHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tb-taskId { flex: none; color: var(--dsw-alias-label-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
@@ -548,35 +705,36 @@ window.__ModuleLoader__.load({
       return `${sessionLabel(session, t)}${shortId}${kind} · ${status}`
     }
 
-    function QuickTaskForm({ draft, sessions, busy, onTitle, onTarget, onSubmit, onReload, t }) {
+    function QuickTaskForm({ simple, draft, sessions, busy, onTitle, onTarget, onSubmit, onReload, t }) {
       const items = sessions.items
       const ready = sessions.phase === 'ready' && !sessions.unavailable
       return h('form', { className: 'tb-task tb-quick', onSubmit: (event) => { event.preventDefault(); onSubmit() } },
-        h('h2', { className: 'tb-sectionTitle' }, t('quick.title')),
-        h('p', { className: 'tb-hint' }, t('quick.hint')),
-        h('input', {
-          className: 'tb-input', type: 'text', required: true, maxLength: 200,
+        simple ? h('h1', null, t('home.hero')) : h('h2', { className: 'tb-sectionTitle' }, t('quick.title')),
+        h('p', { className: 'tb-hint' }, simple ? t('home.hint') : t('quick.hint')),
+        h(simple ? 'textarea' : 'input', {
+          className: 'tb-input', type: simple ? undefined : 'text', required: true, maxLength: 200,
           style: { width: '100%', marginBottom: 8 },
           value: draft.title, disabled: busy,
-          placeholder: t('quick.placeholder'), 'aria-label': t('quick.placeholder'),
+          placeholder: simple ? t('home.placeholder') : t('quick.placeholder'), 'aria-label': simple ? t('home.placeholder') : t('quick.placeholder'),
           onChange: (event) => onTitle(event.target.value),
         }),
         h('div', { className: 'tb-panelRow' },
           h('label', { className: 'tb-field' },
-            h('span', { className: 'tb-label' }, t('dispatch.target')),
+            h('span', { className: 'tb-label' }, simple ? t('home.who') : t('dispatch.target')),
             h('select', {
               className: 'tb-select', value: draft.target, disabled: busy || !ready || items.length === 0,
               onChange: (event) => onTarget(event.target.value),
             },
-            h('option', { value: '' }, t('dispatch.choose')),
-            items.map((session) => h('option', { key: session.id, value: session.id }, sessionOptionLabel(session, t))))),
+            h('option', { value: '' }, simple ? t('home.choose') : t('dispatch.choose')),
+            items.map((session) => h('option', { key: session.id, value: session.id }, simple && items.filter(item => sessionLabel(item, t) === sessionLabel(session, t)).length === 1
+              ? sessionLabel(session, t) : sessionOptionLabel(session, t))))),
           h('button', { type: 'submit', className: 'tb-primary',
             disabled: busy || !ready || draft.title.trim() === '' || !items.some((entry) => entry.id === draft.target),
-          }, busy ? t('dispatch.submitting') : t('quick.submit')),
-          h('button', { type: 'button', className: 'tb-secondary', disabled: busy || sessions.refreshing, onClick: onReload }, t('compose.reload'))),
+          }, busy ? t('dispatch.submitting') : simple ? t('home.start') : t('quick.submit')),
+          h('button', { type: 'button', className: 'tb-secondary', disabled: busy || sessions.refreshing, onClick: onReload }, simple ? t('action.refresh') : t('compose.reload'))),
         draft.targetLost ? h('p', { className: 'tb-hint', role: 'status' }, t('session.targetLost')) : null,
         sessions.phase === 'loading' ? h('p', { className: 'tb-hint' }, t('dispatch.loading')) : null,
-        ready && items.length === 0 ? h('p', { className: 'tb-hint' }, t('dispatch.empty')) : null,
+        ready && items.length === 0 ? h('p', { className: 'tb-hint' }, simple ? t('home.none') : t('dispatch.empty')) : null,
         sessions.unavailable ? h('p', { className: 'tb-hint' }, t('session.unavailable')) : null,
         sessions.error ? h('p', { className: 'tb-error', role: 'alert' }, `${t('error.sessions')}${sessions.error}`) : null)
     }
@@ -748,18 +906,178 @@ window.__ModuleLoader__.load({
             }, submitting ? t('decision.submitting') : t('decision.submit'))))
     }
 
+    function taskLayout(tasks, render, columns, t) {
+      if (!columns) return tasks.map(render)
+      return h('div', { className: 'tb-columns' }, ['todo','doing','review','done'].map(status => {
+        const items = tasks.filter(task => task.status === status)
+        return h('section', { key: status },
+          h('h3', null, ({ todo: t('filter.todo'), doing: t('filter.doing'), review: t('task.review'), done: t('filter.done') })[status] + ' · ' + items.length), items.map(render))
+      }))
+    }
+
+    function downloadMarkdown(filename, lines) {
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(new Blob([lines.filter(Boolean).join('\n\n')], { type: 'text/markdown' }))
+      link.download = filename
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    }
+
+    function verificationLines(audit, t) {
+      if (!audit?.evidence) return []
+      const v = audit.verification
+      if (!v || !(v.equations + v.tests)) return [t('verify.manual')]
+      const lines = [t('verify.count') + ' · ' + v.equations + ' / ' + v.tests, t('verify.limits')]
+      if (v.skipped) lines.push(t('verify.skip'))
+      for (const issue of v.issues) {
+        const who = issue.source === 'review' ? t('verify.review') : t('verify.result')
+        lines.push(who + ' · ' + issue.expression + '  →  ' + t('verify.expected') + ' ' + issue.expected)
+      }
+      return lines
+    }
+
+    function canRequest(task) {
+      return task.status === 'review' && task.reviewTarget && !['pending', 'sent'].includes(task.audit?.status)
+    }
+
+    function ProjectResults({ project, tasks, decisions, t, simple, approve, onAudit }) {
+      const [selected, setSelected] = React.useState('')
+      const results = tasks.filter(task => ['review', 'done'].includes(task.status)).map(task => {
+        const approved = task.status === 'done'
+          ? (task.history ?? []).findLast(event => event.type === 'approved') : null
+        const source = approved?.snapshot ?? task
+        const status = task.status === 'review' ? t('task.review')
+          : approved?.snapshot ? t('event.approved') : t('results.legacy')
+        const audit = source.audit?.status ? flowStatus(source.audit.status, t) : t('results.noAudit')
+        return { id: task.id, source, status, audit, at: approved?.at ?? task.updatedAt ?? '' }
+      }).sort((a, b) => b.at.localeCompare(a.at))
+      const current = results.find(item => item.id === selected) ?? results[0]
+      const title = simple ? t('home.results') : t('results.title')
+      const summary = t('results.done') + ' ' + tasks.filter(task => task.status === 'done').length + '/' + tasks.length
+      const open = [
+        ...tasks.filter(task => task.status !== 'done').map(task => {
+          const status = task.status === 'review' ? t('task.review')
+            : task.status === 'doing' ? t('results.doing') : t('results.todo')
+          return status + ' · ' + task.id + ' · ' + task.title
+        }),
+        ...decisions.filter(item => item.status === 'open').map(item =>
+          t('results.decision') + ' · ' + item.id + ' · ' + item.title),
+      ]
+      const download = () => {
+        const lines = ['# ' + project.name + ' · ' + title, summary]
+        if (open.length) lines.push('## ' + t('results.open'), open.map(line => '- ' + line).join('\n'))
+        for (const item of results) {
+          const { source, status, id, audit, at } = item
+          lines.push('## ' + id + ' · ' + source.title, [status, at].filter(Boolean).join(' · '),
+            source.note?.trim() || t('results.missing'), '### ' + t('results.evidence'),
+            (source.checks ?? []).map(c => (c.ok ? '- [x] ' : '- [ ] ') + c.label).join('\n'),
+            audit, source.audit?.evidence, ...verificationLines(source.audit, t))
+        }
+        downloadMarkdown(project.id + '-results.md', lines)
+      }
+      const header = h('div', { className: 'tb-tools' },
+        h('strong', null, title + ' · ' + summary),
+        h('button', { type: 'button', className: 'tb-secondary', onClick: download }, t('results.export')))
+      const pending = simple || !open.length ? null : h('details', null,
+        h('summary', null, t('results.open') + ' · ' + open.length),
+        h('ul', null, open.map((line, i) => h('li', { key: i }, line))))
+      const panel = { className: 'tb-task tb-results', 'aria-label': title }
+      if (!current) return h('section', panel, header, pending, h('p', { className: 'tb-hint' }, t('results.empty')))
+      const { source, status, id, audit, at } = current
+      const checks = source.checks ?? []
+      const evidence = source.audit?.evidence
+      return h('section', panel, header, pending,
+        results.length > 1 ? h('div', null,
+          h('select', { className: 'tb-select', 'aria-label': t('results.choose'), value: id,
+            onChange: event => setSelected(event.target.value) },
+          results.map(item => h('option', { key: item.id, value: item.id },
+            item.status + ' · ' + (simple ? '' : item.id + ' · ') + item.source.title)))) : null,
+        h('div', { className: 'tb-label' }, status + ' · ' + (simple ? '' : id + ' · ') + source.title),
+        h('p', { className: 'tb-hint' }, [audit, at && new Date(at).toLocaleString()].filter(Boolean).join(' · ')),
+        h('div', { className: 'tb-resultText' }, source.note?.trim() ? rich(source.note) : t('results.missing')),
+        source.audit?.verification?.issues.length ? h('p', { role: 'alert', className: 'tb-error' }, t('verify.alert')) : null,
+        source.audit?.status === 'changes' ? h('p', { role: 'alert' }, t('verify.change')) : null,
+        source.audit?.error ? h('p', { role: 'alert' }, source.audit.error) : null,
+        evidence ? h('div', { className: 'tb-task' },
+          h('strong', null, t('verify.report')),
+          h('p', { className: 'tb-resultText' }, rich(evidence)),
+          verificationLines(source.audit, t).map((line, i) => h('p', { key: i, className: 'tb-hint' }, line))) : null,
+        canRequest(source) ? h('button', { type: 'button', className: 'tb-secondary', onClick: () => onAudit(source) },
+          source.audit ? t('verify.retry') : t('flow.request')) : null,
+        !checks.length ? null : h('details', { key: id },
+          h('summary', null, t('results.evidence') + (checks.length
+            ? ' · ' + checks.filter(check => check.ok).length + '/' + checks.length : '')),
+          checks.map(check => h('div', { key: check.id }, (check.ok ? '✓ ' : '○ ') + check.label))),
+        simple && tasks.some(task => task.id === id && task.status === 'review') && (checks.length && checks.every(c => c.ok) && source.note?.trim()
+          && !(source.progress?.passed < source.progress?.total)
+          && (!source.reviewTarget || source.audit?.status === 'pass')
+          && !decisions.some(d => d.status === 'open' && d.taskId === id)
+          ? h('button', { className: 'tb-primary', onClick: () => approve(source) }, t('home.done'))
+          : source.audit && source.audit.status !== 'pass' ? null : h('p', { className: 'tb-hint' }, t('home.issues'))))
+    }
+
+    function ProjectTools({ project, board, tasks, call, acceptBoard, select, t }) {
+      const [busy, setBusy] = React.useState(false)
+      const [message, setMessage] = React.useState('')
+      const [copies, setCopies] = React.useState([])
+      const [id, setId] = React.useState('')
+      const task = tasks.find(item => item.id === id) ?? tasks[0]
+      const run = async (action, extra = {}) => {
+        setBusy(true)
+        setMessage('')
+        try {
+          const result = await call('projectAction', { projectId: project.id, revision: board.revision, action, ...extra })
+          if (result.board) {
+            acceptBoard(result.board)
+            select(action === 'archive' ? '' : result.selected)
+          }
+          if (result.copies) setCopies(result.copies)
+          if (result.name) setCopies([result.name, ...copies])
+          setMessage(result.copies ? (result.copies.length ? '' : t('v8.empty')) : t('flow.saved'))
+        } catch (error) { setMessage(error.message) }
+        finally { setBusy(false) }
+      }
+      const button = (action, extra) => h('button', { type: 'button', className: 'tb-secondary',
+        disabled: busy, onClick: () => run(action, extra) }, ({archive: t('v8.archive'), unarchive: t('v8.unarchive'), backup: t('v8.backup'), list: t('v8.list'), restore: t('v8.restore')})[action])
+      const sum = field => tasks.reduce((n, item) => n + (item.usage?.[field] ?? 0), 0)
+      return h('details', { className: 'tb-task' },
+        h('summary', null, project.archivedAt ? project.name + ' · ' + t('v8.unarchive') :
+          t('v8.tools') + ' · ' + sum('tokens') + ' tokens · ¥' + (sum('cents') / 100).toFixed(2)),
+        h('div', { className: 'tb-tools' }, button(project.archivedAt ? 'unarchive' : 'archive'), button('backup'), button('list')),
+        h('span', { role: 'status' }, message),
+        copies.map(name => h('div', { key: name, className: 'tb-tools' },
+          new Date(Number(name.slice(0, 13))).toLocaleString(), button('restore', { name }))),
+        !task || project.archivedAt ? null : h('form', { className: 'tb-tools', key: task.id + JSON.stringify(task.usage),
+          onSubmit: event => {
+            event.preventDefault()
+            const fields = event.currentTarget.elements
+            run('usage', { taskId: task.id, tokens: fields.tokens.valueAsNumber, cents: fields.cents.valueAsNumber })
+          } },
+          h('span', null, t('v8.usage')),
+          h('select', { className: 'tb-select', value: task.id, onChange: e => setId(e.target.value) },
+            tasks.map(item => h('option', { key: item.id, value: item.id }, item.id + ' ' + item.title))),
+          ['tokens','cents'].map(field => h('label', { key: field }, field === 'tokens' ? 'Tokens' : t('v8.cost'),
+            h('input', { className: 'tb-input', name: field, type: 'number', required: true, min: 0, step: 1,
+              defaultValue: task.usage?.[field] ?? 0 }))),
+          h('button', { className: 'tb-secondary', disabled: busy }, t('v8.saveUsage'))))
+    }
+
     function MemoryPanel({ project, tasks, decisions, call, acceptBoard, t }) {
       const [draft, setDraft] = React.useState(null)
       const [message, setMessage] = React.useState('')
       const [busy, setBusy] = React.useState(false)
-      const edit = value => {
-        setDraft({ value, expected: draft?.expected ?? project.memory ?? '' })
+      const labels = { goals: t('v8.goals'), constraints: t('v8.constraints'), decisions: t('v8.decisions'), risks: t('v8.risks') }
+      const fields = Object.keys(labels)
+      const sections = draft?.sections ?? project.sections ?? {}
+      const edit = (value, next = sections) => {
+        setDraft({ value, expected: draft?.expected ?? project.memory ?? '', sections: next,
+          previousSections: draft?.previousSections ?? project.sections ?? {} })
         setMessage('')
       }
       const save = async () => {
         setBusy(true)
         try {
-          const result = await call('saveMemory', { projectId: project.id, memory: draft.value, expected: draft.expected })
+          const result = await call('saveMemory', { projectId: project.id, memory: draft.value, expected: draft.expected, sections: draft.sections, previousSections: draft.previousSections })
           acceptBoard(result.board)
           setDraft(null)
           setMessage(t('flow.saved'))
@@ -768,19 +1086,19 @@ window.__ModuleLoader__.load({
       }
       const download = () => {
         const lines = ['# ' + project.name, project.goal, project.memory,
+          ...fields.map(k => project.sections?.[k] && '## ' + labels[k] + '\n' + project.sections[k]),
           ...decisions.map(d => '## ' + d.title + '\n' + (d.answer || d.detail || d.status)),
           ...tasks.map(task => ['## ' + task.id + ' ' + task.title, task.status, task.note,
             ...(task.checks ?? []).map(c => (c.ok ? '- [x] ' : '- [ ] ') + c.label),
             task.audit?.evidence].filter(Boolean).join('\n'))]
-        const link = document.createElement('a')
-        link.href = URL.createObjectURL(new Blob([lines.filter(Boolean).join('\n\n')], { type: 'text/markdown' }))
-        link.download = project.id + '.md'
-        link.click()
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+        downloadMarkdown(project.id + '.md', lines)
       }
       return h('details', { className: 'tb-task' },
         h('summary', null, t('flow.memory')),
         h('p', { className: 'tb-hint' }, t('flow.hint')),
+        fields.map(k => h('label', { key: k }, labels[k],
+          h('textarea', { className: 'tb-input', rows: 2, maxLength: 2000, disabled: busy,
+            value: sections[k] ?? '', onChange: e => edit(draft?.value ?? project.memory ?? '', { ...sections, [k]: e.target.value }) }))),
         h('textarea', { className: 'tb-input', rows: 6, maxLength: 12000, disabled: busy,
           'aria-label': t('flow.memory'), value: draft?.value ?? project.memory ?? '', onChange: e => edit(e.target.value) }),
         h('input', { type: 'file', accept: '.txt,.md', disabled: busy, onChange: async e => {
@@ -950,7 +1268,7 @@ window.__ModuleLoader__.load({
 
     function flowStatus(status, t) {
       return { pending: t('flow.pending'), failed: t('flow.failed'), sent: t('flow.sent'),
-        pass: t('flow.pass'), changes: t('flow.changes') }[status] ?? status
+        invalid: t('event.invalid'), pass: t('flow.pass'), changes: t('flow.changes') }[status] ?? status
     }
 
     function activity(task) {
@@ -1069,8 +1387,8 @@ window.__ModuleLoader__.load({
         h(TaskHistory, { task, t }),
         task.automation && task.automation.status !== 'sent' ? h('p', { role: 'alert' }, t('flow.autoTarget') + ' · ' + flowStatus(task.automation.status, t) + ' ' + (task.automation.error ?? '')) : null,
         task.audit ? h('p', { className: 'tb-note' }, t('flow.reviewTarget') + ' · ' + flowStatus(task.audit.status, t) + ' ' + (task.audit.evidence || task.audit.error || '')) : null,
-        task.status === 'review' && task.reviewTarget && (!task.audit || task.audit.status === 'failed')
-          ? h('button', { className: 'tb-secondary', onClick: () => onAudit(task) }, t('flow.request')) : null,
+        canRequest(task)
+          ? h('button', { className: 'tb-secondary', onClick: () => onAudit(task) }, task.audit ? t('verify.retry') : t('flow.request')) : null,
         edit ? h(TaskEditForm, {
           projectTasks,
           sessions,
@@ -1099,6 +1417,12 @@ window.__ModuleLoader__.load({
           }))
     }
 
+    const modeKey = 'dsh-team-board:mode'
+    function preferredMode() {
+      try { return window.localStorage.getItem(modeKey) === 'pro' ? 'pro' : 'simple' }
+      catch { return 'simple' }
+    }
+
     function TeamBoardPage(props) {
       const call = props.call
       const t = typeof props.t === 'function' ? props.t : (key) => key
@@ -1122,7 +1446,16 @@ window.__ModuleLoader__.load({
       const [retry, setRetry] = React.useState({ id: '', busy: false })
       const [quickDrafts, setQuickDrafts] = React.useState({})
       const [quickBusy, setQuickBusy] = React.useState(false)
+      const [columns, setColumns] = React.useState(false)
+      const [mismatch, setMismatch] = React.useState(false)
       const [taskFilter, setTaskFilter] = React.useState({ query: '', status: 'all' })
+      const [mode, setMode] = React.useState(preferredMode)
+      const [sentProject, setSentProject] = React.useState('')
+      const simple = mode === 'simple'
+      const changeMode = next => {
+        setMode(next)
+        try { window.localStorage.setItem(modeKey, next) } catch {}
+      }
       const quickSending = React.useRef(false)
       const live = React.useRef(true)
       const busy = React.useRef(false)
@@ -1160,6 +1493,7 @@ window.__ModuleLoader__.load({
         try {
           const value = await call('state', {}, signal)
           if (!live.current) return
+          setMismatch(value?.hostVersion !== '0.9.2')
           acceptBoard(value?.board ?? null)
         } catch (error) {
           if (!live.current) return
@@ -1368,6 +1702,7 @@ window.__ModuleLoader__.load({
       const submitQuickTask = async (projectId, draft) => {
         const title = draft.title.trim()
         if (quickSending.current || title === '' || !sessionsState.items.some((entry) => entry.id === draft.target)) return
+        setSentProject('')
         quickSending.current = true
         setQuickBusy(true)
         // Pin this draft's recipient, including across refreshes and failures.
@@ -1381,7 +1716,10 @@ window.__ModuleLoader__.load({
           if (!live.current) return
           acceptBoard(value?.board ?? null)
           if (value?.warning) setNotice({ tone: 'error', message: value.warning })
-          else setQuickDrafts((previous) => ({ ...previous, [projectId]: { ...previous[projectId], title: '' } }))
+          else {
+            setSentProject(projectId)
+            setQuickDrafts((previous) => ({ ...previous, [projectId]: { ...previous[projectId], title: '' } }))
+          }
         } catch (error) {
           if (live.current) {
             setNotice({ tone: 'error', message: `${t('quick.error')}${error?.message ?? error}` })
@@ -1582,14 +1920,15 @@ window.__ModuleLoader__.load({
       const dispatchForTask = (task) => (dispatch !== null && dispatch.taskId === task.id ? dispatch : null)
 
       const board = snapshot.board
-      const projects = Array.isArray(board?.projects) ? board.projects : []
+      const allProjects = Array.isArray(board?.projects) ? board.projects : []
+      const projects = allProjects.filter(p => !p.archivedAt)
       const decisions = Array.isArray(board?.decisions) ? board.decisions : []
       const tasks = Array.isArray(board?.tasks) ? board.tasks : []
       const project = projects.find((entry) => entry.id === selectedProjectId)
         ?? projects.find((entry) => entry.status === 'active')
         ?? projects[0]
         ?? null
-      const projectDecisions = decisions.filter((entry) => project === null || entry.projectId === project.id)
+      const projectDecisions = decisions.filter((entry) => project !== null && entry.projectId === project.id)
       const orderedDecisions = projectDecisions
         .map((entry, index) => ({ entry, index }))
         .sort((left, right) => {
@@ -1597,7 +1936,7 @@ window.__ModuleLoader__.load({
           const rightOpen = right.entry.status === 'open' ? 0 : 1
           return leftOpen - rightOpen || left.index - right.index
         })
-      const projectTasks = tasks.filter((entry) => project === null || entry.projectId === project.id)
+      const projectTasks = tasks.filter((entry) => project !== null && entry.projectId === project.id)
       const quickDraft = quickDrafts[project?.id] ?? { title: '', ...initialTarget(projectRecipient(project?.id)) }
       const openDecisions = projectDecisions.filter((entry) => entry.status === 'open')
       const activeProjects = projects.filter((entry) => entry.status === 'active')
@@ -1665,8 +2004,86 @@ window.__ModuleLoader__.load({
             }, refreshing ? t('action.refreshing') : t('action.refresh'))))
       }
 
+      const onAudit = async entry => {
+        setNotice(null)
+        try {
+          const result = await call('requestAudit', { taskId: entry.id, expectedAt: entry.updatedAt })
+          if (live.current) acceptBoard(result.board)
+        } catch (error) {
+          if (live.current) setNotice({ tone: 'error', message: error.message })
+        }
+      }
+      const quickEntry = project === null ? null : h(QuickTaskForm, {
+        simple, draft: quickDraft, sessions: sessionsState, busy: quickBusy,
+        onTitle: (title) => { setSentProject(''); setQuickDrafts((previous) => ({ ...previous, [project.id]: { ...quickDraft, title } })) },
+        onTarget: (target) => setQuickDrafts((previous) => ({ ...previous, [project.id]: { ...quickDraft, target, targetLost: false } })),
+        onSubmit: () => { void submitQuickTask(project.id, quickDraft) },
+        onReload: () => { void loadSessions() }, t,
+      })
+      const decisionCard = (entry, index) => h(DecisionCard, {
+        key: entry.id,
+        decision: entry,
+        index,
+        draft: drafts[entry.id],
+        submitting: submitting === entry.id,
+        onDraft,
+        onSubmit: (id) => { void submit(id) },
+        retryBusy: retry.busy && retry.id === entry.id,
+        onRetry: (id) => { void retryDecision(id) },
+        t,
+      })
+      const modeBar = h('div', { className: 'tb-mode' },
+        h('strong', null, t('home.overview')),
+        h('div', { className: 'tb-modeGroup' }, ['simple', 'pro'].map(value =>
+          h('button', { key: value, type: 'button', className: 'tb-secondary',
+            'aria-pressed': mode === value, onClick: () => changeMode(value) },
+          value === 'simple' ? t('home.simple') : t('home.pro')))))
+      if (simple) {
+        const completed = projectTasks.filter(task => task.status === 'done').length
+        const pending = projectTasks.filter(task => task.status !== 'done')
+        const hasResults = completed > 0 || pending.some(task => task.status === 'review')
+        return h('div', { className: 'tb-page' },
+          h('main', { className: 'tb-home' }, modeBar,
+            mismatch ? h('p', { role: 'alert' }, t('v8.version')) : null,
+            errorMessage ? h('p', { className: 'tb-error', role: 'alert' }, errorMessage) : null,
+            project && h('div', { className: 'tb-projectPick' },
+              h('span', { className: 'tb-label' }, t('home.pick')),
+              h('select', { className: 'tb-select', 'aria-label': t('home.pick'), value: project.id,
+                disabled: projectBusy || quickBusy, onChange: e => { setSelectedProjectId(e.target.value); setNotice(null) } },
+              projects.map(p => h('option', { key: p.id, value: p.id }, p.name))),
+              h('button', { className: 'tb-secondary', disabled: projectBusy || quickBusy,
+                onClick: () => setProjectFormOpen(true) }, t('home.create'))),
+            !project || projectFormOpen ? h('form', { className: 'tb-task',
+              onSubmit: e => { e.preventDefault(); void submitProject() } },
+              !project && h('h1', null, t('home.first')),
+              h('div', { className: 'tb-panelRow' },
+                h('input', { className: 'tb-input', value: projectName, maxLength: 120,
+                  'aria-label': t('home.new'), placeholder: t('home.new'), disabled: projectBusy,
+                  onChange: e => setProjectName(e.target.value) }),
+                h('button', { type: 'submit', className: 'tb-primary', disabled: projectBusy || !projectName.trim() }, t('home.create')),
+                project && h('button', { type: 'button', className: 'tb-secondary', disabled: projectBusy,
+                  onClick: () => { setProjectFormOpen(false); setProjectName('') } }, t('action.cancel')))) : quickEntry,
+            project && sentProject === project.id && h('p', { role: 'status' }, t('home.saved')),
+            openDecisions.length > 0 && h('section', null,
+              h('h2', { className: 'tb-sectionTitle' }, t('home.decide') + ' · ' + openDecisions.length),
+              openDecisions.map(decisionCard)),
+            project && h('section', { className: 'tb-task' },
+              h('div', { className: 'tb-mode' },
+                h('strong', null, t('home.progress') + ' · ' + completed + '/' + projectTasks.length),
+                h('button', { className: 'tb-secondary', onClick: () => changeMode('pro') }, t('home.detail'))),
+              projectTasks.length ? h('progress', { max: projectTasks.length, value: completed, 'aria-label': t('home.progress') })
+                : h('p', { className: 'tb-hint' }, t('home.empty')),
+              pending.map(task => h('div', { className: 'tb-line', key: task.id },
+                h('span', null, task.title), h('span', null,
+                  blockedTaskIds.has(task.id) ? t('home.decide') : task.awaitingAck ? t('home.waiting')
+                    : task.status === 'review' ? t('home.review') : task.status === 'doing' ? t('results.doing') : t('results.todo'))))),
+            hasResults && h(ProjectResults, { onAudit, key: project.id, simple, project, tasks: projectTasks,
+              decisions: projectDecisions, t, approve: task => cycleStatus(task, 'done') })))
+      }
+
       return h('div', { className: 'tb-page' },
         h('div', { className: 'tb-inner' },
+          modeBar,
           h('header', { className: 'tb-head' },
             h('div', { className: 'tb-headMain' },
               h('h1', { className: 'tb-title' }, project?.name ?? t('page.title')),
@@ -1721,6 +2138,7 @@ window.__ModuleLoader__.load({
               disabled: refreshing,
             }, refreshing ? t('action.refreshing') : t('action.refresh'))),
           errorMessage === null ? null : h('p', { className: 'tb-error', role: 'alert' }, errorMessage),
+          project === null ? null : h(ProjectResults, { onAudit, key: 'results-' + project.id, project, tasks: projectTasks, decisions: projectDecisions, t }),
           project === null ? null : h('section', { className: 'tb-goal' },
             h('div', { className: 'tb-goalRow' },
               h('span', { className: 'tb-label' }, t('section.goal')),
@@ -1736,14 +2154,12 @@ window.__ModuleLoader__.load({
             onChoose: target => setQuickDrafts(previous => ({ ...previous, [project.id]: { ...quickDraft, target, targetLost: false } })),
             onFind: id => setTaskFilter({ query: id, status: 'all' }),
           }),
+          mismatch ? h('p', { role: 'alert' }, t('v8.version')) : null,
+          [project, ...allProjects.filter(p => p.archivedAt)].filter(Boolean).map(p =>
+            h(ProjectTools, { key: p.id, project: p, board, tasks: p.archivedAt ? [] : projectTasks,
+              call, acceptBoard, select: setSelectedProjectId, t })),
           project === null ? null : h(MemoryPanel, { key: project.id, project, tasks: projectTasks, decisions: projectDecisions, call, acceptBoard, t }),
-          project === null ? null : h(QuickTaskForm, {
-            draft: quickDraft, sessions: sessionsState, busy: quickBusy,
-            onTitle: (title) => setQuickDrafts((previous) => ({ ...previous, [project.id]: { ...quickDraft, title } })),
-            onTarget: (target) => setQuickDrafts((previous) => ({ ...previous, [project.id]: { ...quickDraft, target, targetLost: false } })),
-            onSubmit: () => { void submitQuickTask(project.id, quickDraft) },
-            onReload: () => { void loadSessions() }, t,
-          }),
+          quickEntry,
           h('div', { className: 'tb-sectionHead' },
             h('h2', { className: 'tb-sectionTitle' }, t('section.decisions')),
             h('span', { className: 'tb-sectionCount' }, String(openDecisions.length))),
@@ -1751,23 +2167,13 @@ window.__ModuleLoader__.load({
             ? emptyState(t('decision.empty'))
             : [
               h('p', { key: 'decision-hint', className: 'tb-hint' }, t('delivery.note')),
-              ...orderedDecisions.map(({ entry }, index) => h(DecisionCard, {
-                key: entry.id,
-                decision: entry,
-                index,
-                draft: drafts[entry.id],
-                submitting: submitting === entry.id,
-                onDraft,
-                onSubmit: (id) => { void submit(id) },
-                retryBusy: retry.busy && retry.id === entry.id,
-                onRetry: (id) => { void retryDecision(id) },
-                t,
-              })),
+              ...orderedDecisions.map(({ entry }, index) => decisionCard(entry, index)),
             ],
           h('div', { className: 'tb-sectionHead' },
             h('h2', { className: 'tb-sectionTitle' }, t('section.tasks')),
             h('span', { className: 'tb-sectionCount' }, filterActive ? `${visibleTasks.length}/${projectTasks.length}` : String(projectTasks.length)),
             h('span', { className: 'tb-spacer' }),
+            h('button', { className: 'tb-secondary', onClick: () => setColumns(!columns) }, columns ? t('v8.rows') : t('v8.columns')),
             project === null || taskFormOpen ? null : h('button', {
               type: 'button',
               className: 'tb-secondary',
@@ -1838,15 +2244,10 @@ window.__ModuleLoader__.load({
             ? emptyState(t('task.empty'))
             : visibleTasks.length === 0
               ? emptyState(t('task.filterEmpty'))
-              : visibleTasks.map((task) => h(TaskCard, {
+              : taskLayout(visibleTasks, (task) => h(TaskCard, {
                 key: task.id,
                 task,
-                onAudit: async entry => {
-                  try {
-                    const result = await call('requestAudit', { taskId: entry.id, expectedAt: entry.updatedAt })
-                    acceptBoard(result.board)
-                  } catch (error) { setNotice({ tone: 'error', message: error.message }) }
-                },
+                onAudit,
                 projectTasks, clash: flow.conflicts.get(task.id), missingParents: flow.pending.get(task.id),
                 waiting: waiting(task),
                 blocked: blockedTaskIds.has(task.id),
@@ -1866,7 +2267,7 @@ window.__ModuleLoader__.load({
                 onDispatchNote: changeDispatchNote,
                 onDispatchSubmit: () => { void submitDispatch() },
                 t,
-              })),
+              }), columns, t),
           h(ComposePanel, {
             sessions: sessionsState,
             target: compose.target,

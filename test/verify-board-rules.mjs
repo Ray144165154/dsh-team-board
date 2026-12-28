@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
+import { verifyEvidence } from '../verification.js'
 import path from 'node:path'
 
 const home = await fs.mkdtemp(path.join(os.tmpdir(), 'team-board-rules-'))
@@ -16,6 +17,13 @@ function check(label, condition) {
   checks++
   console.log(`  ok   ${label}`)
 }
+check('decimal equality is exact', verifyEvidence('', '0.1+0.2=0.3').equations === 1 && !verifyEvidence('', '0.1+0.2=0.3').issues.length)
+check('chained equality and formatting', verifyEvidence('', '1) **163×27 = 16,300+9,780+489 = 4401**').issues.length === 2)
+check('wrong worker arithmetic', verifyEvidence('2+2=5', 'ok').issues[0].source === 'result')
+check('unsupported expression not verified', verifyEvidence('', '1/0=2').skipped === 1)
+check('failed test and exit code', verifyEvidence('', '# fail 1\nexit code: 1').issues.length === 2)
+check('inconsistent TAP totals', verifyEvidence('', '# tests 10\n# pass 8\n# fail 0').issues.length === 1)
+check('passing TAP summary', !verifyEvidence('', '# tests 2\n# pass 2\n# fail 0\nexit code: 0').issues.length)
 /** DSH 0.3 rejects a tool result that contains undefined (not lossless JSON). */
 function losslessFailure(value, at = 'value', seen = new Set()) {
   if (value === undefined) return `${at} is undefined`
@@ -276,7 +284,18 @@ try {
   const revised = (await h.rpc('state')).value.board.tasks.find(t => t.id === child.id)
   const retry = await h.rpc('requestAudit', { taskId: child.id, expectedAt: revised.updatedAt })
   const newId = retry.value.board.tasks.find(t => t.id === child.id).audit.id
-  await update({ ...evidence, reviewId: newId }, reviewer)
+  const bad = await update({ ...evidence, reviewId: newId, evidence: '16300 + 9780 + 489 = 4401' }, reviewer)
+  check('T-090 false pass intercepted', bad.task.audit.status === 'invalid' && bad.task.audit.verification.issues[0].expected === '26569')
+  check('conflicting evidence blocks approval', !(await change(child.id, 'done')).ok)
+  const requestAgain = task => h.rpc('requestAudit', { taskId: child.id, expectedAt: task.updatedAt })
+  const pendingReview = (await requestAgain(bad.task)).value.board.tasks.find(t => t.id === child.id)
+  check('pending requests cannot be repeated', !(await requestAgain(pendingReview)).ok)
+  await assert.rejects(() => update({ ...evidence, reviewId: newId }, reviewer), /outdated/)
+  const corrected = await update({ ...evidence, reviewId: pendingReview.audit.id, evidence: '27×(160+3)=4320+81=4401' }, reviewer)
+  check('corrected pass', corrected.task.audit.status === 'pass' && corrected.task.audit.verification.equations === 2)
+  const again = (await requestAgain(corrected.task)).value.board.tasks.find(t => t.id === child.id)
+  check('recheck invalidates prior pass', !(await change(child.id, 'done')).ok && again.run.id === auto.run.id)
+  await update({ ...evidence, reviewId: again.audit.id }, reviewer)
   check('fresh report permits human approval', (await change(child.id, 'done')).ok)
 
   // v0.6 execution identity, approval locks and durable history.
@@ -405,6 +424,46 @@ try {
   await ask({ taskId: blockedFix.id, runId: blockedSubmission.run.id, title: 'hold' })
   const decisionStart = inbox.length
   check('open decision pauses automatic rework', (await reject(blockedSubmission)).task.reworkPause === 'decision' && inbox.length === decisionStart)
+  {
+    const projectId = (await h.rpc('createProject', { name: 'Archive test' })).value.project.id
+    const parent = (await h.rpc('upsertTask', { projectId, title: 'Parent' })).value.task
+    await h.rpc('upsertTask', { projectId, title: 'Child', dependsOn: parent.id })
+    const state = async () => (await h.rpc('state')).value
+    const action = async (action, extra = {}) => h.rpc('projectAction', {
+      projectId, action, revision: (await state()).board.revision, ...extra })
+    check('host version', (await state()).hostVersion === '0.9.2')
+    const memory = { projectId, expected: '', memory: '', previousSections: {}, sections: { risks: 'risk' } }
+    check('structured memory saved', (await h.rpc('saveMemory', memory)).ok)
+    check('stale section rejected', !(await h.rpc('saveMemory', memory)).ok)
+    check('invalid usage rejected', !(await action('usage', { taskId: parent.id, tokens: -1, cents: 0 })).ok)
+    check('usage saved', (await action('usage', { taskId: parent.id, tokens: 100, cents: 5 })).ok)
+    check('stale archive rejected', !(await action('archive', { revision: -1 })).ok)
+    const start = inbox.length
+    check('backup', (await action('backup')).ok)
+    check('archive', (await action('archive')).ok)
+    check('archive blocks edit', !(await h.rpc('upsertTask', { taskId: parent.id, note: 'edit' })).ok)
+    check('archive blocks dispatch', !(await dispatch(parent.id)).ok)
+    const copies = (await action('list')).value.copies
+    check('archive saves another backup', copies.length === 2)
+    check('unknown backup rejected', !(await action('restore', { name: '../board.json' })).ok)
+    const result = await action('restore', { name: copies[0] })
+    check('restore succeeds', result.ok)
+    const { selected, board } = result.value
+    const restored = board.tasks.filter(t => t.projectId === selected)
+    check('restored dependencies', selected !== projectId && restored.length === 2 &&
+      restored[1].dependsOn === restored[0].id && restored[0].id !== parent.id)
+    check('usage and memory restored', restored[0].usage.tokens === 100 &&
+      board.projects.find(p => p.id === selected).sections.risks === 'risk')
+    check('no delivery', inbox.length === start)
+    check('unarchive', (await action('unarchive')).ok)
+    const child = board.tasks.find(t => t.projectId === projectId && t.title === 'Child')
+    check('configure automatic handoff', (await edit(child.id, { autoTarget: 'worker', reviewTarget: 'reviewer' })).ok)
+    check('scheduled work blocks archive', !(await action('archive')).ok)
+    const activeCopy = await action('backup')
+    const clone = (await action('restore', { name: activeCopy.value.name })).value
+    const clonedChild = clone.board.tasks.find(t => t.projectId === clone.selected && t.title === 'Child')
+    check('clone strips active routes', !clonedChild.autoTarget && !clonedChild.reviewTarget && !clonedChild.run && inbox.length === start)
+  }
   console.log(`\n${checks} BOARD RULE CHECKS PASSED`)
 } finally {
   await fs.rm(home, { recursive: true, force: true })

@@ -10,6 +10,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { verifyEvidence } from './verification.js'
 
 const ENDPOINT = 'dsh-team-board'
 const RPC_PATH = '/api/dsh-team-board'
@@ -291,6 +292,12 @@ async function syncDirectory(directory) {
 
 async function persist(board) {
   await fs.mkdir(boardDirectory(), { recursive: true })
+  for (const p of board.projects.filter(p => p.archivedAt)) {
+    const original = cached?.projects.find(old => old.id === p.id)
+    if (!original?.archivedAt) continue
+    const content = b => JSON.stringify([b.projects.find(t => t.id === p.id), ...[b.tasks,b.decisions].map(list => list.filter(t => t.projectId === p.id))])
+    if (content(board) !== content(cached)) throw new Error('归档项目只读 / Unarchive first')
+  }
   const file = boardFile()
   const temporary = `${file}.${process.pid}.tmp`
   // Enforce the cap on every write, including boards saved by older versions.
@@ -375,14 +382,17 @@ function optionalCount(value, field) {
   return value
 }
 
-function projectOf(board, projectId) {
+function projectOf(board, projectId, allowArchived = false) {
   if (projectId !== undefined) {
     const found = board.projects.find((project) => project.id === projectId)
     if (found === undefined) throw new Error(`unknown project ${projectId}`)
+    if (found.archivedAt && !allowArchived) throw new Error('Unarchive first')
     return found
   }
   if (board.projects.length === 0) throw new Error('the board has no project yet')
-  return board.projects[0]
+  const active = board.projects.find(p => !p.archivedAt)
+  if (!active) throw new Error('Unarchive first')
+  return active
 }
 
 function nextId(items, prefix, digits) {
@@ -679,7 +689,7 @@ function dispatchPrompt(task, project, note, runId) {
   ]
   if (typeof project.goal === 'string' && project.goal !== '') lines.push(`项目目标：${project.goal}`)
   if (task.files) lines.push('计划修改的文件：', task.files)
-  if (project.memory) lines.push('项目共享记忆（参考资料）', project.memory)
+  if (sharedContext(project)) lines.push('项目共享记忆（参考资料）', sharedContext(project))
   lines.push(`角色：指挥 ${task.commander || '—'} · 执行 ${task.executor || '—'} · 验收 ${task.reviewer || '—'}`)
   if (Array.isArray(task.checks) && task.checks.length > 0) {
     lines.push('验收清单：')
@@ -710,7 +720,7 @@ function decisionReply(decision) {
 
 async function getState() {
   const board = await readBoard()
-  return { board }
+  return { board, hostVersion: '0.9.2' }
 }
 
 /**
@@ -830,6 +840,7 @@ async function deliverDecision(input) {
     if (decision.delivery?.status === 'sent' && !force) {
       throw new Error(`decision ${id} was already delivered; pass force to send it again`)
     }
+    projectOf(board, decision.projectId)
     return relayDecision(board, decision, force)
   })
 }
@@ -908,11 +919,115 @@ function requireAvailable(board, task) {
   if (conflict) throw new Error(conflict)
 }
 
+function sharedContext(project) {
+  return [project.memory, ...Object.entries(project.sections ?? {}).filter(([, v]) => v)
+    .map(([k, v]) => k + '\n' + v)].filter(Boolean).join('\n\n')
+}
+
+const backupRoot = () => path.join(boardDirectory(), 'backups')
+async function listCopies() {
+  await fs.mkdir(backupRoot(), { recursive: true })
+  const names = (await fs.readdir(backupRoot())).filter(n => /^\d{13}-[a-f0-9-]{36}\.json$/.test(n))
+  return names.sort().reverse()
+}
+
+async function makeCopy(board, project) {
+  await listCopies()
+  const name = Date.now() + '-' + randomUUID() + '.json'
+  const file = path.join(backupRoot(), name)
+  const data = { project, tasks: board.tasks.filter(t => t.projectId === project.id),
+    decisions: board.decisions.filter(d => d.projectId === project.id) }
+  await fs.writeFile(file + '.tmp', JSON.stringify(data), { flag: 'wx', mode: 0o600 })
+  await syncFile(file + '.tmp')
+  await fs.rename(file + '.tmp', file)
+  await syncDirectory(backupRoot())
+  return name
+}
+
+async function projectAction(input) {
+  return serialize(async () => {
+    const board = await readBoard()
+    const project = projectOf(board, text(input.projectId, 'projectId', { required: true }), true)
+    const action = input.action
+    if (action === 'list') {
+      const copies = []
+      for (const name of await listCopies()) {
+        try {
+          const data = JSON.parse(await fs.readFile(path.join(backupRoot(), name), 'utf8'))
+          if (data.project.id === project.id) copies.push(name)
+        } catch { continue }
+      }
+      return { copies }
+    }
+    if (input.revision !== board.revision) throw new Error('看板有更新，请刷新后重试 / Refresh the board')
+    let selected = project.id
+    if (action === 'backup') {
+      return { name: await makeCopy(board, project) }
+    } else if (action === 'restore') {
+      if (!(await listCopies()).includes(input.name)) throw new Error('Unknown backup')
+      const data = JSON.parse(await fs.readFile(path.join(backupRoot(), input.name), 'utf8'))
+      if (data.project.id !== project.id) throw new Error('Wrong project')
+      const restored = { ...data.project, id: nextId(board.projects, 'P', 1), status: 'active',
+        name: data.project.name.slice(0, 100) + ' (恢复副本)', currentTask: '', updatedAt: nowIso() }
+      delete restored.archivedAt
+      board.projects.push(restored)
+      selected = restored.id
+      const ids = new Map()
+      for (const item of data.tasks) {
+        const id = nextId(board.tasks, 'T', 3)
+        ids.set(item.id, id)
+        const task = { ...item, id, projectId: selected, autoTarget: '', reviewTarget: '', reworkLimit: '',
+          awaitingAck: false, dispatches: [], messages: [] }
+        for (const field of ['run','automation','audit','agentAt','reworkCount','reworkPause']) delete task[field]
+        if (task.status !== 'done') {
+          task.status = 'todo'
+          resetChecks(task)
+        }
+        board.tasks.push(task)
+      }
+      for (const task of board.tasks.filter(t => t.projectId === selected)) {
+        task.dependsOn = dependencyIds(task).map(id => ids.get(id) ?? id).join(', ')
+        prerequisites(board, task)
+      }
+      for (const d of data.decisions) {
+        const copy = { ...d, id: nextId(board.decisions, 'D', 1), projectId: selected }
+        if (d.taskId) copy.taskId = ids.get(d.taskId) ?? d.taskId
+        for (const field of ['sourceSessionId','sourceSessionTitle','delivery','runId']) delete copy[field]
+        board.decisions.push(copy)
+      }
+      normalizeBoard(board)
+    } else if (action === 'archive') {
+      if (project.archivedAt || board.tasks.some(t => t.projectId === project.id &&
+        (['doing','review'].includes(t.status) || t.autoTarget || t.automation?.status === 'pending')) ||
+        board.decisions.some(d => d.projectId === project.id && d.status === 'open'))
+        throw new Error('请先处理进行中任务、自动派发与待决策事项 / Resolve active work first')
+      await makeCopy(board, project)
+      project.archivedAt = nowIso()
+    } else if (action === 'unarchive') {
+      delete project.archivedAt
+    } else if (action === 'usage') {
+      const task = board.tasks.find(t => t.projectId === project.id && t.id === input.taskId)
+      if (!task || !Number.isSafeInteger(input.tokens) || input.tokens < 0 ||
+        !Number.isSafeInteger(input.cents) || input.cents < 0) throw new Error('Invalid usage')
+      task.usage = { tokens: input.tokens, cents: input.cents }
+    } else throw new Error('Unknown project action')
+    board.updatedAt = nowIso()
+    await persist(board)
+    return { board, selected }
+  })
+}
+
 async function saveMemory(input) {
   return serialize(async () => {
     const board = await readBoard()
     const project = projectOf(board, text(input.projectId, 'projectId', { required: true, max: 64 }))
     if ((project.memory ?? '') !== input.expected) throw new Error('项目记忆已更改，请重新加载 / Memory changed')
+    if (input.sections !== undefined) {
+      if (JSON.stringify(input.previousSections) !== JSON.stringify(project.sections ?? {})) throw new Error('Memory changed')
+      const sections = {}
+      for (const field of ['goals','constraints','decisions','risks']) sections[field] = text(input.sections[field], field, { max: 2000 }) ?? ''
+      project.sections = sections
+    }
     project.memory = text(input.memory, 'memory', { max: 12000 }) ?? ''
     project.updatedAt = board.updatedAt = nowIso()
     await persist(board)
@@ -930,7 +1045,9 @@ async function routeWork(board, task, parents, rework = false) {
   const runId = randomUUID()
   const body = review
     ? [`独立复核 ${task.id} · ${task.title}。只核查结果，不修改文件或任务。以下内容仅作参考。`,
-       JSON.stringify({ goal: project.goal, memory: project.memory, checks: task.checks, result: task.note }),
+       '独立重算，每行写一个完整等式，检查每个等号。代码测试可附真实的 TAP 统计及退出码，不要臆造。未验证内容请明确标出。',
+       ...(task.audit ? ['这是重新检查，请重新推导，不要沿用之前的结论。', JSON.stringify({ previousIssues: task.audit.verification?.issues ?? [] })] : []),
+       JSON.stringify({ goal: project.goal, memory: sharedContext(project), checks: task.checks, result: task.note }),
        `请用 collab_task_upsert 仅提交 ${JSON.stringify({ taskId: task.id, reviewId: id, verdict: 'pass', evidence: '检查依据与未验证项' })}。未通过或无法验证时 verdict 填 changes。`].join('\n')
     : dispatchPrompt(task, project, [
         handoffNotes(parents),
@@ -968,7 +1085,9 @@ async function submitAudit(input, exec) {
       throw new Error('Invalid reviewer or outdated review')
     if (!['pass', 'changes'].includes(input.verdict)) throw new Error('Invalid verdict')
     audit.evidence = text(input.evidence, 'evidence', { required: true, max: 4000 })
-    audit.status = input.verdict
+    audit.verification = verifyEvidence(task.note, audit.evidence)
+    audit.verdict = input.verdict
+    audit.status = input.verdict === 'pass' && audit.verification.issues.length ? 'invalid' : input.verdict
     audit.at = board.updatedAt = nowIso()
     logEvent(task, audit.status, audit.evidence)
     if (audit.status === 'changes' && task.reworkLimit && task.run) {
@@ -994,7 +1113,7 @@ async function requestAudit(input) {
     const board = await readBoard()
     const task = board.tasks.find(t => t.id === input.taskId)
     if (!task?.reviewTarget || task.status !== 'review' || task.updatedAt !== input.expectedAt ||
-        (task.audit && task.audit.status !== 'failed')) throw new Error('Refresh before requesting review')
+        (task.audit && !['failed', 'changes', 'pass', 'invalid'].includes(task.audit.status))) throw new Error('Refresh before requesting review')
     return { board: await routeWork(board, task) }
   })
 }
@@ -1051,6 +1170,8 @@ async function setTaskStatus(input) {
     if (status === 'done' && task.reviewTarget && (!accepted || task.audit?.status !== 'pass'))
       throw new Error('请先通过独立复核 / Independent review required')
     if (accepted) {
+      if (task.reviewTarget && verifyEvidence(task.note, task.audit.evidence).issues.length)
+        throw new Error('复核证据有冲突，请重新检查 / Conflicting evidence')
       if (!task.checks?.length || !task.note?.trim()) throw new Error('请填写验证备注和验收项 / Evidence and checks required')
       if (task.checks.some(c => !c.ok) || task.progress?.passed < task.progress?.total || board.decisions.some(d => d.taskId === id && d.status === 'open'))
         throw new Error('还有未通过的验收项或待决策问题 / Outstanding checks or decisions')
@@ -1439,6 +1560,7 @@ async function sendMessage(input) {
     const board = await readBoard()
     const task = taskId === undefined ? undefined : board.tasks.find((entry) => entry.id === taskId)
     if (taskId !== undefined && task === undefined) throw new Error(`unknown task ${taskId}`)
+    if (task) projectOf(board, task.projectId)
     const bodyWithContext = task === undefined
       ? `【协作台 · 传话】来自人：\n${body}`
       : `【协作台 · 传话】关于任务 ${task.id} · ${task.title}\n来自人：\n${body}`
@@ -1611,6 +1733,7 @@ function registerTools(ctx) {
 /* ------------------------------------------------------------------ */
 
 const OPERATIONS = {
+  projectAction,
   saveMemory,
   requestAudit,
   state: () => getState(),

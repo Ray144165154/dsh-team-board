@@ -20,7 +20,7 @@ const RPC_METHODS = new Set([
   'toggleCheck',
   'createProject',
   'upsertTask',
-  'saveMemory',
+  'saveMemory', 'projectAction',
   'requestAudit',
   'createAndDispatch',
   'dispatchTask',
@@ -37,6 +37,12 @@ function check(label, condition, detail) {
     console.log(`  FAIL ${label}${detail === undefined ? '' : ` :: ${detail}`}`)
   }
 }
+
+const manifest = JSON.parse(await readFile(path.join(here, '..', 'package.json'), 'utf8'))
+const host = await readFile(path.join(here, '..', 'index.js'), 'utf8')
+check('manifest: DSH 0.4 RC1 target', manifest.engines?.dsh === '^0.4.0-rc.1', manifest.engines?.dsh)
+check('manifest: host and client versions agree',
+  host.includes(`hostVersion: '${manifest.version}'`) && source.includes(`hostVersion !== '${manifest.version}'`))
 
 /** Extract one `const name = { ... }` object literal and evaluate it. */
 function objectLiteral(startMarker) {

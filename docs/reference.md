@@ -4,6 +4,18 @@
 
 此文档对应仓库当前 main 源码；尚未单独发版的变化见 [CHANGELOG](../CHANGELOG.md)。插件依赖 DSH 注入的服务，不能将 `index.js` 或 `client.js` 单独启动为应用。
 
+## 0.9.2 复核接口
+
+`requestAudit` 传入 taskId 和 expectedAt。待验收任务可在 failed、changes、pass、invalid 或尚无复核时发起检查。每次分配新的 reviewId，pending 与 sent 期间禁止重复提交。原执行编号不变。
+
+`audit.verdict` 保存复核员报告的结论，`audit.status` 表示实际状态。发现冲突时，pass 会转为 invalid 并记录时间线事件。verification 包含 equations、tests、skipped 和 issues，最多显示八条异常。最终验收再次检查独立复核证据。历史快照可能不含这些字段。
+
+## 0.8 页面接口
+
+`state` 增加 `hostVersion`。调用 `saveMemory` 更新结构化字段时同时传入 `sections` 和读取时的 `previousSections`，字段为 goals、constraints、decisions、risks，每项最多 2000 字符。
+
+`projectAction` 接收 `projectId`、`action` 和当前看板 `revision`。list 返回 copies 文件名数组，backup 返回 name。restore 传 name，usage 传 taskId、tokens 和 cents（非负整数）。restore、usage、archive、unarchive 返回 board 和 selected。
+
 ## 架构
 
 ```mermaid
